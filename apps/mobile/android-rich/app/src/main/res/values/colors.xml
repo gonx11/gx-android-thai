@@ -1,0 +1,13 @@
+<resources>
+  <color name="splashscreen_background">#001e6b</color>
+  <color name="iconBackground">#001e6b</color>
+  <color name="colorPrimary">#023c69</color>
+  <color name="alert_dialog_background">#ffffff</color>
+  <color name="alert_dialog_text">#27272a</color>
+  <color name="alert_dialog_secondary_text">#6f6f79</color>
+  <color name="alert_dialog_button_text">#1b4ed8</color>
+  <color name="popup_menu_background">#F7F7F7</color>
+  <color name="popup_menu_item_text">#262626</color>
+  <color name="shortcut_icon_background_color">#001e6b</color>
+  <color name="notification_icon_color">#FFFFFF</color>
+</resources>

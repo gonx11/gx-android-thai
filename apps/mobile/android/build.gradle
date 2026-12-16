@@ -1,0 +1,71 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    classpath('com.android.tools.build:gradle')
+    classpath('com.facebook.react:react-native-gradle-plugin')
+    def kotlinVersion = findProperty('android.kotlinVersion')
+    classpath(kotlinVersion ? "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion" : 'org.jetbrains.kotlin:kotlin-gradle-plugin')
+  }
+}
+
+allprojects {
+  repositories {
+    google()
+    mavenCentral()
+    maven { url 'https://www.jitpack.io' }
+  }
+}
+
+apply plugin: "expo-root-project"
+apply plugin: "com.facebook.react.rootproject"
+
+// Work around Gradle 9.4 rejecting negative DOS timestamps inside expo-modules-v2-react-0.2.7-cpp.zip
+subprojects { sub ->
+  sub.plugins.withId("com.android.library") {
+    if (sub.name == "expo-modules-core") {
+      sub.afterEvaluate {
+        def orig = sub.tasks.findByName("unpackExpoModulesV2Cpp")
+        if (orig != null) {
+          orig.enabled = false
+          def outDir = sub.layout.buildDirectory.dir("expo-modules-v2-cpp").get().asFile
+          def safeTask = sub.tasks.register("unpackExpoModulesV2CppSafe") { t ->
+            t.doLast {
+              def zipPath = sub.configurations.expoModulesV2Cpp.singleFile
+              if (outDir.exists()) outDir.deleteDir()
+              outDir.mkdirs()
+              def zf = new java.util.zip.ZipFile(zipPath)
+              try {
+                zf.entries().each { entry ->
+                  def dest = new File(outDir, entry.name)
+                  if (!dest.canonicalPath.startsWith(outDir.canonicalPath + File.separator)) {
+                    throw new GradleException("Zip entry outside target dir: " + entry.name)
+                  }
+                  if (entry.isDirectory()) {
+                    dest.mkdirs()
+                  } else {
+                    dest.parentFile.mkdirs()
+                    zf.getInputStream(entry).withCloseable { ins ->
+                      dest.withOutputStream { outs -> outs << ins }
+                    }
+                  }
+                }
+              } finally {
+                zf.close()
+              }
+            }
+          }
+          sub.tasks.matching {
+            it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake")
+          }.configureEach {
+            it.dependsOn(safeTask)
+          }
+        }
+      }
+    }
+  }
+}

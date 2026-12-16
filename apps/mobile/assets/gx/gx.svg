@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+ <defs>
+  <linearGradient id="ink" x1="0%" y1="25%" x2="100%" y2="65%">
+   <stop offset="0" stop-color="#f4ffff"/><stop offset=".4" stop-color="#22f6f1"/><stop offset=".67" stop-color="#05c1ff"/><stop offset="1" stop-color="#316bff"/>
+  </linearGradient>
+  <radialGradient id="sky" cx=".35" cy=".12" r="1">
+   <stop stop-color="#122e52"/><stop offset="1" stop-color="#040e20"/>
+  </radialGradient>
+ </defs>
+ <rect id="tile" width="1024" height="1024" fill="url(#sky)"/>
+ <g transform="translate(128 364.8) scale(.512)">
+  <path fill="url(#ink)" d="M392 0 H954 L1070 153 L1214 0 H1500 L1174 310 L1380 575 H1159 L1027 404 L866 575 H636 L932 280 L795 92 L742 145 H396 C306 145 205 274 205 363 C205 420 239 447 304 447 H531 L589 358 H351 L440 234 H873 L627 575 H198 C59 575 -6 495 1 388 C10 238 182 0 392 0 Z"/>
+ </g>
+</svg>

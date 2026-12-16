@@ -1,0 +1,9 @@
+<resources>
+  <color name="alert_dialog_background">#111111</color>
+  <color name="alert_dialog_text">#f5f5f5</color>
+  <color name="alert_dialog_secondary_text">#838383</color>
+  <color name="alert_dialog_button_text">#4b7cf3</color>
+  <color name="popup_menu_background">#161616</color>
+  <color name="popup_menu_item_text">#F5F5F5</color>
+  <color name="splashscreen_background">#0a0a0a</color>
+</resources>

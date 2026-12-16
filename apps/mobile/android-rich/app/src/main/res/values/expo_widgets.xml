@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string-array name="expo_widgets_names">
+    <item>SubscriptionUsage</item>
+  </string-array>
+  <string name="subscription_usage_display_name">Subscription usage</string>
+  <string name="subscription_usage_description">Subscription quotas from your connected T3 Code environments.</string>
+</resources>

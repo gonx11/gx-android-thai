@@ -1,0 +1,71 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="android:editTextBackground">@null</item>
+    <item name="colorPrimary">@color/colorPrimary</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="alertDialogTheme">@style/AppAlertDialog</item>
+    <item name="android:alertDialogTheme">@style/AppAlertDialog</item>
+    <item name="popupMenuStyle">@style/AppPopupMenu</item>
+    <item name="android:popupMenuStyle">@style/AppPopupMenu</item>
+    <item name="textAppearanceLargePopupMenu">@style/AppPopupMenu.TextAppearance</item>
+    <item name="textAppearanceSmallPopupMenu">@style/AppPopupMenu.TextAppearance</item>
+    <item name="textAppearancePopupMenuHeader">@style/AppPopupMenu.HeaderTextAppearance</item>
+    <item name="android:listMenuViewStyle">@style/AppPopupMenuListMenuView</item>
+    <item name="android:checkboxStyle">@style/AppPopupMenuCheckBox</item>
+    <item name="checkboxStyle">@style/AppPopupMenuCheckBoxCompat</item>
+    <item name="editTextBackground">@null</item>
+  </style>
+  <style name="AppAlertDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+    <item name="android:windowBackground">@drawable/alert_dialog_background</item>
+    <item name="android:textColorPrimary">@color/alert_dialog_secondary_text</item>
+    <item name="android:textColorSecondary">@color/alert_dialog_secondary_text</item>
+    <item name="android:fontFamily">@font/xml_dm_sans_regular</item>
+    <item name="android:windowTitleStyle">@style/AppAlertDialog.Title</item>
+    <item name="buttonBarPositiveButtonStyle">@style/AppAlertDialog.Button</item>
+    <item name="buttonBarNegativeButtonStyle">@style/AppAlertDialog.Button</item>
+    <item name="buttonBarNeutralButtonStyle">@style/AppAlertDialog.Button</item>
+  </style>
+  <style name="AppAlertDialog.Title" parent="RtlOverlay.DialogWindowTitle.AppCompat">
+    <item name="android:fontFamily">@font/dm_sans_500medium</item>
+    <item name="android:textSize">18sp</item>
+    <item name="android:textColor">@color/alert_dialog_text</item>
+  </style>
+  <style name="AppAlertDialog.Button" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+    <item name="android:fontFamily">@font/dm_sans_500medium</item>
+    <item name="android:textColor">@color/alert_dialog_button_text</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:letterSpacing">0</item>
+  </style>
+  <style name="AppPopupMenu" parent="Widget.AppCompat.PopupMenu">
+    <item name="android:popupBackground">@drawable/popup_menu_background</item>
+    <item name="android:overlapAnchor">false</item>
+    <item name="android:dropDownVerticalOffset">4dp</item>
+  </style>
+  <style name="AppPopupMenu.TextAppearance" parent="TextAppearance.AppCompat.Menu">
+    <item name="android:textSize">15sp</item>
+    <item name="android:textColor">@color/popup_menu_item_text</item>
+    <item name="android:fontFamily">@font/xml_dm_sans_regular</item>
+  </style>
+  <style name="AppPopupMenu.HeaderTextAppearance" parent="TextAppearance.AppCompat.Widget.PopupMenu.Header">
+    <item name="android:textSize">15sp</item>
+    <item name="android:textColor">@color/popup_menu_item_text</item>
+    <item name="android:fontFamily">@font/xml_dm_sans_regular</item>
+  </style>
+  <style name="AppPopupMenuListMenuView">
+    <item name="android:subMenuArrow">@drawable/popup_menu_submenu_arrow</item>
+  </style>
+  <style name="AppPopupMenuCheckBox" parent="android:Widget.Material.CompoundButton.CheckBox">
+    <item name="android:button">@drawable/popup_menu_check_button</item>
+  </style>
+  <style name="AppPopupMenuCheckBoxCompat" parent="Widget.AppCompat.CompoundButton.CheckBox">
+    <item name="android:button">@drawable/popup_menu_check_button</item>
+    <item name="buttonCompat">@drawable/popup_menu_check_button</item>
+  </style>
+  <style name="Theme.App.SplashScreen" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@color/splashscreen_background</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/splashscreen_logo</item>
+    <item name="postSplashScreenTheme">@style/AppTheme</item>
+    <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+  </style>
+</resources>

@@ -1,0 +1,38 @@
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { createMobileReturnStore } from "./mcp-mobile-return";
+const flow = { environment: "local", server: "capcut", id: "one", url: "https://example.invalid/" };
+afterEach(() => { vi.useRealTimers(); });
+it("keeps the browser result when the settings view disappears during network suspension", async () => {
+  vi.useFakeTimers();
+  const stop = vi.fn();
+  const store = createMobileReturnStore(stop);
+  const leaving = vi.fn();
+  const unsubscribe = store.subscribe(leaving);
+  const response = Promise.withResolvers<string>();
+  store.start(flow, response.promise);
+  unsubscribe();
+  await vi.advanceTimersByTimeAsync(65_000);
+  expect(store.read()?.id).toBe("one");
+  response.resolve("test-result");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(store.read()?.result).toBe("test-result");
+  expect(leaving).toHaveBeenCalledOnce();
+  expect(stop).not.toHaveBeenCalled();
+  store.cancel("one");
+  expect(store.read()).toBeNull();
+  expect(stop).toHaveBeenCalledOnce();
+});
+it("ignores obsolete returns and clears the latest attempt after ten minutes", async () => {
+  vi.useFakeTimers();
+  const stop = vi.fn();
+  const store = createMobileReturnStore(stop);
+  store.start(flow, Promise.resolve("obsolete"));
+  store.start({...flow, environment:"other", id:"two"}, new Promise(() => {}));
+  store.cancel("one");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(store.read()?.id).toBe("two");
+  expect(store.read()?.result).toBeNull();
+  await vi.advanceTimersByTimeAsync(595000);
+  expect(store.read()).toBeNull();
+  expect(stop.mock.calls).toEqual([["one"],["two"]]);
+});
