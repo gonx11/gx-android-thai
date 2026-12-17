@@ -53,10 +53,18 @@ public final class GxBrowserPackage implements ReactPackage {
       try {
         Uri uri=Uri.parse(link);
         if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null) throw new IllegalArgumentException();
-        Intent intent=new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        Intent chromeIntent=new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setPackage("com.android.chrome");
-        getReactApplicationContext().startActivity(intent);
-        p.resolve(true);
+        try {
+          getReactApplicationContext().startActivity(chromeIntent);
+          p.resolve(true);
+          return;
+        } catch(android.content.ActivityNotFoundException ignored) {
+          Intent fallbackIntent=new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+          getReactApplicationContext().startActivity(fallbackIntent);
+          p.resolve(true);
+        }
       } catch(Exception ignored) { p.resolve(false); }
     }
   }

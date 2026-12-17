@@ -96,8 +96,8 @@ android {
         applicationId 'com.t3tools.t3code'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
-        versionName "2.5.24-th-rich"
+        versionCode 30
+        versionName "2.5.25-th-rich"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
