@@ -1,6 +1,7 @@
 # HANDOVER — GX Android Thai (T3 Code Thai MCP + Rich Generative UI)
 
 ## 1. สถานะล่าสุด
+
 - **Repository:** `https://github.com/gonx11/gx-android-thai`
 - **Base Release:** `v2.5.24-th-rich` (`versionCode 29`, commit `b9fd36934079d5ad5a32df3de24624ff02193a08`)
 - **Active Branch:** `fix/gx-stability-home-stick`
@@ -9,6 +10,7 @@
 - **Signing Key:** ใช้ `debug.keystore` เดิมจาก `/home/gon/.local/share/gx-android-recovery/v29/debug.keystore` (gitignored, ห้าม commit)
 
 ## 2. อุปกรณ์ทดสอบหลัก (Android Home Stick)
+
 - **ADB Serial:** `10.195.230.216:5555` (Wi-Fi ADB)
 - **Model:** `Dongle G 4K` (SEI Robotics)
 - **Android / SDK:** Android 14 (SDK 34)
@@ -19,6 +21,7 @@
 - **Display:** Physical `1920x1080` (320 dpi), Override `720x1280` (280 dpi)
 
 ## 3. บั๊กที่ตรวจพบและแก้ไขแล้ว (7 รายการ)
+
 1. **[Critical] ABI Mismatch (`arm64-v8a` only vs Home Stick `armeabi-v7a`):**
    - แก้ `apps/mobile/scripts/build-thai-rich.sh` และ `bundle-thai-rich.sh` ให้รองรับ Dual ABI `armeabi-v7a,arm64-v8a` (`GX_RN_ARCHS`) พร้อมขยับเป็น `2.5.25-th-rich` (`versionCode 30`)
 2. **[Critical] Android TV Manifest & Leanback Compatibility:**
@@ -38,10 +41,12 @@
    - เก็บ reference ของ listener เพียงตัวเดียวและถอดออกใน `onDestroy()`
 
 ## 4. ผลการตรวจสอบก่อน Build
+
 - `pnpm --filter @t3tools/mobile typecheck` (`effect-tsgo tsrs --noEmit`): **PASS (0 errors)**
 - Unit Tests (`vp test run` 8 ไฟล์หลัก: WebSocket, Recovery, RichCards, RichCardView, MCP Logic, Mobile Return, Gon Desktop, Slash Skills): **8/8 files, 64/64 tests PASS**
 
 ## 5. วิธี Build และติดตั้งบน Home Stick
+
 ```bash
 cd /home/gon/gon-server/home/projects/gx-android-thai
 install -m 600 /home/gon/.local/share/gx-android-recovery/v29/debug.keystore apps/mobile/android/app/debug.keystore
@@ -51,6 +56,48 @@ adb -s 10.195.230.216:5555 install -r android-rich/app/build/outputs/apk/release
 ```
 
 ## 6. ไฟล์ตรวจสอบและงานที่ยังต้องทำต่อ
+
 - ไฟล์ Log Build: `/tmp/gx-build.log`
 - ไฟล์สคริปต์และผลทดสอบ Home Stick E2E: `/tmp/gx-home-stick-e2e.sh` และ `/tmp/gx-home-stick-test-report.txt`
 - งานที่เหลือหลัง Build + E2E ผ่าน: ทดสอบความเสถียรระยะยาว 60 นาทีบน Home Stick จริง (เปิด/ปิดซ้ำ, ส่งข้อความต่อเนื่อง, Streaming, Rich UI, MCP/Skills/Plugins, Background/Network recovery), ตรวจ SHA-256 และ Push/PR/Release ขึ้น GitHub เมื่อได้รับการยืนยัน
+
+---
+
+## 7. Verified Build & Home Stick E2E Results (2026-12-17)
+
+### Build Artifact (Universal Dual-ABI)
+
+- **APK File**: `/tmp/GX-Thai-MCP-2.5.25-Rich-Universal.apk` (built from `apps/mobile/android-rich/app/build/outputs/apk/release/app-release.apk`)
+- **Version**: `2.5.25-th-rich` (`versionCode: 30`, `minSdk: 24`, `targetSdk: 36`)
+- **Application ID**: `com.t3tools.t3code` (unchanged)
+- **File Size**: `159,806,720` bytes (~152.4 MB)
+- **SHA-256**: `70e328bfb9ed042ba6c8495dfa8fe205081f05921a7740ee2426bf70b141c896`
+- **Included Native ABIs**: `armeabi-v7a` (32-bit Home Stick) + `arm64-v8a` (64-bit phones/tablets)
+- **Signature Verification (`apksigner verify --verbose --print-certs`)**: `Verifies` (APK Signature Scheme v2, 1 signer, existing keystore cert SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`)
+- **Gradle Result**: `BUILD SUCCESSFUL in 18m 31s` (`1226 actionable tasks: 69 executed, 1157 up-to-date`; `lintVital` skipped on 7.5 GiB build host to avoid OOM)
+
+### Pre-Build Automated Checks
+
+- `pnpm --filter @t3tools/mobile typecheck`: **PASS** (0 errors)
+- `pnpm vp test run` (8 core test files covering WebSocket recovery, RichCardView, MCP settings, mobile return, desktop, slash skill search): **PASS** (8/8 files, 64/64 tests)
+
+### Home Stick On-Device Verification (`10.195.230.216:5555` — SEI Robotics `Dongle G 4K`, Android 14 / SDK 34, `armeabi-v7a`, 2 GB RAM)
+
+- **Install (`adb -s 10.195.230.216:5555 install -r`)**: `Performing Streamed Install` → `Success`
+- **Cold Launch**: `Status: ok`, `TotalTime: 9086ms`
+- **Warm Launch**: `Status: ok`, `TotalTime: 143ms`
+- **Hot Resume (Background → Foreground)**: `Status: ok`, `TotalTime: 114ms`
+- **Crash Buffer (`logcat -d -b crash`)**: **0 crashes**; `*:E` filtered for `t3code|ReactNativeJS|AndroidRuntime|FATAL`: **0 errors**
+- **Memory (`dumpsys meminfo com.t3tools.t3code`)**:
+  - Cold launch: `TOTAL PSS: 188,689 KB` (~184 MB), `Private Dirty: 108,960 KB`
+  - Post-Settings & Resume: `TOTAL PSS: 212,692 KB` (~208 MB), `Private Dirty: 63,684 KB`, `TOTAL RSS: 286,808 KB`
+- **Graphics (`dumpsys gfxinfo com.t3tools.t3code`)**: `50th percentile: 20ms`, `50th GPU: 4ms`, `99th GPU: 8ms` (initial cold-start frames included JS init)
+- **D-Pad & TV UI (`uiautomator dump` + `input keyevent 19/20/21/22/23/4`)**:
+  - Main screen renders Thai UI cleanly (`GX`, `ค้นหาการสนทนา`, `เพิ่มสภาพแวดล้อม`, tabs `แชท`, `Pulls`, `การใช้งาน`, `ตั้งค่า`)
+  - Settings screen renders all Thai rows (`สภาพแวดล้อม`, `ทั่วไป`, `รูปลักษณ์`, `แถวเธรด`, `แชท`, `แถบนำทาง`, `คีย์บอร์ด`, `เสียง`, `ผู้ให้บริการ`, `MCP และปลั๊กอิน`) with `focusable=true` for D-Pad remote navigation
+- **Evidence Files on Host `gon`**: `/tmp/gx-home-stick-test-report.txt`, `/tmp/home-stick-launch.png`, `/tmp/home-stick-dpad.png`, `/tmp/home-stick-settings.png`, `/tmp/gx-window.xml`, `/tmp/gx-settings.xml`
+
+### Pending (Awaiting User Approval)
+
+1. **60-minute continuous stability soak test** on Home Stick (`10.195.230.216:5555`) + live server environment pairing (currently `สภาพแวดล้อม: 0` on fresh Home Stick install, so live WebSocket sync & live MCP/CapCut server round-trip require adding the user's server environment).
+2. **GitHub Push / PR / Release `v2.5.25-th-rich`**: Branch `fix/gx-stability-home-stick` is committed locally only; awaiting explicit user approval before `git push` or `gh release create`.
