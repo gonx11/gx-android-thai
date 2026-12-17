@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
@@ -10,6 +10,8 @@ export function RowPressable({
   className,
   interactionClassName = "bg-row-hover",
   interactionOpacity = 1,
+  onFocus,
+  onBlur,
   ...props
 }: Omit<ComponentProps<typeof Pressable>, "children"> & {
   readonly children: ReactNode;
@@ -17,15 +19,34 @@ export function RowPressable({
   readonly interactionOpacity?: number;
 }) {
   const { hovered, hoverGesture } = useHoverGesture(props.disabled ?? false);
+  const [focused, setFocused] = useState(false);
+  const showInteraction = !props.disabled && (hovered || focused);
   return (
     <GestureDetector gesture={hoverGesture}>
-      <Pressable {...props} className={cn("relative overflow-hidden", className)}>
+      <Pressable
+        focusable={!props.disabled}
+        {...props}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
+        className={cn("relative overflow-hidden", className)}
+      >
         {() => (
           <>
             <View
               pointerEvents="none"
               className={cn("absolute inset-0", interactionClassName)}
-              style={{ opacity: props.disabled || !hovered ? 0 : interactionOpacity }}
+              style={{
+                opacity: showInteraction ? interactionOpacity : 0,
+                ...(focused && !props.disabled
+                  ? { borderWidth: 2, borderColor: "#54eaca", borderRadius: 10 }
+                  : null),
+              }}
             />
             {children}
           </>

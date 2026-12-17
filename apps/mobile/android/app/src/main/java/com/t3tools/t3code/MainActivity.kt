@@ -8,8 +8,10 @@ import com.facebook.react.uimanager.DisplayMetricsHolder
 import android.view.View
 import android.util.DisplayMetrics
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.Intent
+import android.view.ViewTreeObserver
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -30,18 +32,39 @@ class MainActivity : ReactActivity() {
     }
   }
 
+  private var preDrawMetricsListener: ViewTreeObserver.OnPreDrawListener? = null
+
   // Expo constructs the root view after onCreate; its constructor resets metrics.
   override fun setContentView(view: View?) {
     super.setContentView(view)
     bindWindowDisplayMetrics()
     // After a rotation, ReactRootView's global layout listener resets metrics to the
     // display's. Pre-draw runs after every global layout listener in that traversal.
-    window.decorView.viewTreeObserver.addOnPreDrawListener {
+    val observer = window.decorView.viewTreeObserver
+    preDrawMetricsListener?.let {
+      if (observer.isAlive) observer.removeOnPreDrawListener(it)
+    }
+    val listener = ViewTreeObserver.OnPreDrawListener {
       if (DisplayMetricsHolder.getScreenDisplayMetrics().densityDpi != resources.displayMetrics.densityDpi) {
         bindWindowDisplayMetrics()
       }
       true
     }
+    preDrawMetricsListener = listener
+    if (observer.isAlive) {
+      observer.addOnPreDrawListener(listener)
+    }
+  }
+
+  override fun onDestroy() {
+    preDrawMetricsListener?.let {
+      val observer = window?.decorView?.viewTreeObserver
+      if (observer != null && observer.isAlive) {
+        observer.removeOnPreDrawListener(it)
+      }
+    }
+    preDrawMetricsListener = null
+    super.onDestroy()
   }
 
   private fun bindWindowDisplayMetrics() {
@@ -65,8 +88,16 @@ class MainActivity : ReactActivity() {
     applyTabletOrientation()
   }
 
+  private fun isTelevision(): Boolean {
+    val uiModeType = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+    return uiModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+      packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+  }
+
   private fun applyTabletOrientation() {
-    requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) {
+    requestedOrientation = if (isTelevision()) {
+      ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    } else if (resources.configuration.smallestScreenWidthDp >= 600) {
       ActivityInfo.SCREEN_ORIENTATION_FULL_USER
     } else {
       ActivityInfo.SCREEN_ORIENTATION_PORTRAIT

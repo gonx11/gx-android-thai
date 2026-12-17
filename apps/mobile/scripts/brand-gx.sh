@@ -40,3 +40,6 @@ cat >"$res/drawable/splashscreen_logo.xml" <<'XML'
     <item android:drawable="@mipmap/ic_launcher_foreground" android:gravity="center"/>
 </layer-list>
 XML
+# Generate 320x180 Android TV Leanback banner
+mkdir -p "$res/drawable"
+ffmpeg -nostdin -hide_banner -loglevel error -threads 1 -i assets/gx/mascot.webp -vf "scale=140:140:flags=lanczos,pad=320:180:90:20:color=0x001e6b" -filter_threads 1 -threads 1 -frames:v 1 -y "$res/drawable/tv_banner.png"

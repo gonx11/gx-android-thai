@@ -34,4 +34,4 @@ gradle.projectsEvaluated {
  }
 }
 GRADLE
-./gradlew :app:assembleRelease -I rich.init.gradle --offline -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon -Dorg.gradle.daemon.registry.base="$PWD/.gradle/gx-daemon"
+./gradlew :app:assembleRelease -I rich.init.gradle ${GX_GRADLE_OFFLINE:-} -PreactNativeArchitectures="${GX_RN_ARCHS:-armeabi-v7a,arm64-v8a}" --max-workers=2 --no-daemon -Dorg.gradle.daemon.registry.base="$PWD/.gradle/gx-daemon"

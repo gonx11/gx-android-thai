@@ -3,6 +3,13 @@ import * as Socket from "effect/socket/Socket";
 
 const TUNNEL_POLL_WAIT_MS = 6500;
 const MAX_TRANSIENT_ERRORS = 3;
+const MAX_SEND_TRANSIENT_RETRIES = 2;
+
+function computeBackoffWithJitterMs(attempt: number, baseMs = 350, capMs = 3000): number {
+  const exp = Math.min(capMs, baseMs * 2 ** Math.max(0, attempt - 1));
+  const jitter = 0.75 + Math.random() * 0.5;
+  return Math.round(exp * jitter);
+}
 
 export function shouldUseHttpTunnel(rawUrl: string): boolean {
   try {
@@ -194,6 +201,21 @@ export class HttpTunnelWebSocket {
     }
   }
 
+  private waitBackoff(attempt: number): Promise<void> {
+    const parent = this.abortController.signal;
+    if (this.disposed || parent.aborted) return Promise.resolve();
+    const delayMs = computeBackoffWithJitterMs(attempt);
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        parent.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, delayMs);
+      parent.addEventListener("abort", done, { once: true });
+    });
+  }
+
   private enqueueSend(frames: readonly string[]): void {
     const id = this.tunnelId;
     const tok = this.tunnelToken;
@@ -202,25 +224,44 @@ export class HttpTunnelWebSocket {
     }
     this.sendChain = this.sendChain
       .then(async () => {
-        if (this.disposed) {
-          return;
-        }
-        const res = await this.request(
-          `${this.baseHttpUrl}/ws-tunnel/send`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tok}`,
-            },
-            body: JSON.stringify({ tunnelId: id, frames }),
-          },
-          async (r) => r,
-        );
-        if (res.status === 401 || res.status === 404) {
-          this.failAndClose(res.status === 401 ? 4401 : 1006, `Tunnel send HTTP ${res.status}`);
-        } else if (!res.ok) {
-          throw new Error(`Tunnel send failed with HTTP ${res.status}`);
+        let attempt = 0;
+        while (!this.disposed) {
+          try {
+            const res = await this.request(
+              `${this.baseHttpUrl}/ws-tunnel/send`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${tok}`,
+                },
+                body: JSON.stringify({ tunnelId: id, frames }),
+              },
+              async (r) => r,
+            );
+            if (res.status === 401 || res.status === 404) {
+              this.failAndClose(res.status === 401 ? 4401 : 1006, `Tunnel send HTTP ${res.status}`);
+              return;
+            }
+            if (res.ok) {
+              return;
+            }
+            if (
+              (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 522 || res.status === 524) &&
+              attempt < MAX_SEND_TRANSIENT_RETRIES
+            ) {
+              attempt += 1;
+              await this.waitBackoff(attempt);
+              continue;
+            }
+            throw new Error(`Tunnel send failed with HTTP ${res.status}`);
+          } catch (error) {
+            if (this.disposed || this.abortController.signal.aborted) {
+              return;
+            }
+            // Do not retry a 20s stalled send timeout to avoid duplicate frame delivery.
+            throw error;
+          }
         }
       })
       .catch((error) => {
@@ -309,7 +350,7 @@ export class HttpTunnelWebSocket {
               this.failAndClose(1006, `Tunnel poll HTTP ${pollRes.status}`);
               break;
             }
-            await new Promise((r) => setTimeout(r, 400 * transientErrors));
+            await this.waitBackoff(transientErrors);
             continue;
           }
 
@@ -351,7 +392,7 @@ export class HttpTunnelWebSocket {
             this.failAndClose(1006, err instanceof Error ? err.message : "Tunnel poll error");
             break;
           }
-          await new Promise((r) => setTimeout(r, 400 * transientErrors));
+          await this.waitBackoff(transientErrors);
         }
       }
     } catch (error) {

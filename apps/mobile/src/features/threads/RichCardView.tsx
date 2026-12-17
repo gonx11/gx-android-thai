@@ -505,12 +505,16 @@ function Photo({
 }
 function Source({ url, label }: { url: string | undefined; label?: string }) {
   const gt = useGT();
+  const [focused, setFocused] = useState(false);
   const link = publicLink(url);
   if (!link) return null;
   const host = new URL(link).hostname;
   return (
     <Pressable
+      focusable
       accessibilityRole="link"
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       onPress={() =>
         Alert.alert(
           gt`Open an external website?`,
@@ -529,6 +533,7 @@ function Source({ url, label }: { url: string | undefined; label?: string }) {
         )
       }
       className="rounded-xl bg-subtle px-3 py-3 active:opacity-60"
+      style={focused ? { borderWidth: 2, borderColor: "#54eaca" } : undefined}
     >
       <Text numberOfLines={2} className="font-semibold">
         {label ? label + " · " : ""}
