@@ -52,6 +52,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -229,6 +230,7 @@ export function HomeRouteScreen() {
         catalogState={catalogState}
         environments={environments}
         onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+        onSignIn={hasCloudPublicConfig() ? () => navigation.navigate("SettingsAuth") : undefined}
         onArchiveThread={archiveThread}
         onDeleteThread={confirmDeleteThread}
         onSettleThread={settleThread}

@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -47,8 +48,10 @@ import {
   ANDROID_READING_MAX_WIDTH,
   deriveCenteredContentHorizontalPadding,
 } from "../../lib/layout";
+import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspaceModel";
 import { useSavedEnvironmentLabels } from "../../state/use-remote-environment-registry";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
@@ -158,6 +161,7 @@ interface HomeScreenProps {
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
   readonly onAddConnection: () => void;
+  readonly onSignIn?: () => void;
   readonly onOpenSettings: () => void;
   readonly onStartNewTask: () => void;
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
@@ -910,14 +914,21 @@ export function HomeScreen(props: HomeScreenProps) {
                 actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
                 onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
                 action={
-                  Platform.OS === "android" && emptyState.showsAddEnvironment ? (
-                    <FloatingActionButton
-                      label={gt`Add environment`}
-                      icon="plus"
-                      variant="extended"
-                      tone="primary"
-                      onPress={props.onAddConnection}
-                    />
+                  emptyState.showsAddEnvironment ? (
+                    hasCloudPublicConfig() && props.onSignIn ? (
+                      <HomeCloudSignInAction
+                        onSignIn={props.onSignIn}
+                        onAddConnection={props.onAddConnection}
+                      />
+                    ) : Platform.OS === "android" ? (
+                      <FloatingActionButton
+                        label={gt`Add environment`}
+                        icon="plus"
+                        variant="extended"
+                        tone="primary"
+                        onPress={props.onAddConnection}
+                      />
+                    ) : undefined
                   ) : undefined
                 }
                 variant="plain"
@@ -1105,6 +1116,47 @@ export function HomeScreen(props: HomeScreenProps) {
         </View>
       </ScreenContent>
       {bottomNotice}
+    </View>
+  );
+}
+
+function HomeCloudSignInAction(props: {
+  readonly onSignIn: () => void;
+  readonly onAddConnection: () => void;
+}) {
+  const gt = useGT();
+  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const signInLabel = gt`Sign in to ${{ product: "T3 Connect" }}`;
+  const addEnvLabel = gt`Add environment`;
+
+  if (isSignedIn) {
+    return Platform.OS === "android" ? (
+      <FloatingActionButton
+        label={addEnvLabel}
+        icon="plus"
+        variant="extended"
+        tone="primary"
+        onPress={props.onAddConnection}
+      />
+    ) : (
+      <Button tone="primary" label={addEnvLabel} onPress={props.onAddConnection} />
+    );
+  }
+
+  return (
+    <View className="items-center gap-3">
+      {Platform.OS === "android" ? (
+        <FloatingActionButton
+          label={signInLabel}
+          icon="person.crop.circle"
+          variant="extended"
+          tone="primary"
+          onPress={props.onSignIn}
+        />
+      ) : (
+        <Button tone="primary" label={signInLabel} disabled={!isLoaded} onPress={props.onSignIn} />
+      )}
+      <Button tone="secondary" size="compact" label={addEnvLabel} onPress={props.onAddConnection} />
     </View>
   );
 }

@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export NODE_ENV=production NODE_OPTIONS="--max-old-space-size=5120" ANDROID_HOME="$HOME/Android/Sdk" LANG=C.UTF-8 LC_ALL=C.UTF-8 JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"
+export T3CODE_CLERK_PUBLISHABLE_KEY="${T3CODE_CLERK_PUBLISHABLE_KEY:-pk_live_Y2xlcmsudDMuY29kZXMk}"
+export T3CODE_CLERK_JWT_TEMPLATE="${T3CODE_CLERK_JWT_TEMPLATE:-t3-relay}"
+export T3CODE_CLERK_CLI_OAUTH_CLIENT_ID="${T3CODE_CLERK_CLI_OAUTH_CLIENT_ID:-hzxSgY2cH10sDU2r}"
+export T3CODE_RELAY_URL="${T3CODE_RELAY_URL:-https://relay.t3.codes}"
+unset EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID
 out="$PWD/android-rich/app/build/generated"
 dest="$out/assets/react/release/index.android.bundle"
 mkdir -p "$(dirname "$dest")" "$out/res/react/release"

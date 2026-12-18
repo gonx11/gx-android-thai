@@ -164,3 +164,20 @@ adb -s 10.195.230.216:5555 install -r android-rich/app/build/outputs/apk/release
 3. **ตำแหน่งสำรองบนเครื่องหลัก (ถ้ายังไม่ได้ลบ):**
    - `/home/gon/.local/share/gx-android-recovery/v29/debug.keystore`
    - `/home/gon/.local/share/gx-android-recovery/v29/archive.agekey`
+
+---
+
+## 10. T3 Connect / Google Sign-In & 2,000 MB Limit — Release `v2.5.28-th-rich` (`versionCode 33`, 2026-12-18)
+
+- **T3 Connect / Clerk Public Config (`build-thai-rich.sh` & `bundle-thai-rich.sh`):**
+  - ตั้งค่า `T3CODE_CLERK_PUBLISHABLE_KEY=pk_live_Y2xlcmsudDMuY29kZXMk`, `T3CODE_CLERK_JWT_TEMPLATE=t3-relay`, `T3CODE_CLERK_CLI_OAUTH_CLIENT_ID=hzxSgY2cH10sDU2r`, และ `T3CODE_RELAY_URL=https://relay.t3.codes` พร้อม `unset EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID` เพื่อให้ Google Sign-In ทำงานผ่าน Browser/Custom Tabs (`clerk://com.t3tools.t3code.callback`) ได้บน APK ที่เซ็นด้วย `debug.keystore`
+- **Auth & First-Launch UI Improvements:**
+  - `CloudAuthProvider.tsx` + `cloudAccountService.ts`: ใช้ `@clerk/expo/resource-cache` (`__experimental_resourceCache`) และกัน `client_DUMMY_ID` เมื่อเปิดแอปแบบออฟไลน์
+  - `SettingsAuthRouteScreen.tsx`: ปิดหน้า Auth อัตโนมัติทันทีหลังล็อกอินหรือออกจากระบบสำเร็จ (`shownSignedIn`)
+  - `HomeRouteScreen.tsx` & `HomeScreen.tsx`: แสดงปุ่มเข้าสู่ระบบ T3 Connect / Google (`Sign in to T3 Connect`) บนหน้าแรกเมื่อยังไม่มีการเชื่อมต่อ
+  - `ConnectionsNewRouteScreen.tsx`: ย้าย `T3ConnectSection` ขึ้นมาด้านบนสุดของหน้า Add environment
+- **Attachment Size Limit (`v2.5.27-th-rich` → `v2.5.28-th-rich`):** `PROVIDER_SEND_TURN_MAX_FILE_BYTES = 2000 * 1024 * 1024` (2,000 MB)
+- **Verification & Device Test (`SM-S721B`, USB ADB `R5CX9223GYL`, Android 17 / SDK 37):**
+  - `pnpm --filter @t3tools/mobile typecheck`, `vp lint` (0 warnings/errors), `vp test run` (3/3 files, 10/10 tests), `reactCompilerCoverage.test.ts`: **PASS**
+  - Embedded `assets/app.config` verified inside APK (`clerk` + `relay` present), Dual-ABI (`armeabi-v7a`, `arm64-v8a`), `apksigner verify`: **Verifies**, SHA-256: `9eed2fa3e0329f3e12b69f032c038ed07b7ef43529c1d18793501ceb6c089370`
+  - Samsung `R5CX9223GYL`: ถอนการติดตั้งตัวทางการ Play Store `2.6.2` (`866`) → ติดตั้ง `2.5.28-th-rich` (`33`) สำเร็จ, Cold Launch `1507ms`, 0 crashes, และทดสอบล็อกอิน Clerk Google Sign-In (`Gon Amol` + `T3 Connect` profile) สำเร็จจริงบนเครื่อง

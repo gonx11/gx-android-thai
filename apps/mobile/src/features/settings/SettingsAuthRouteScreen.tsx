@@ -29,33 +29,31 @@ function ConfiguredSettingsAuthRouteScreen() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const navigation = useNavigation();
   const handleHostBack = () => navigation.goBack();
-  // Once signed in, stay on the profile view so signing out pops back instead of
-  // flashing the sign-in form.
-  const [hasBeenSignedIn, setHasBeenSignedIn] = useState(isSignedIn === true);
-  if (isSignedIn && !hasBeenSignedIn) setHasBeenSignedIn(true);
+  // Fixed once Clerk loads so signing in closes instead of flashing the profile,
+  // and signing out pops back instead of flashing the sign-in form.
+  const [shownSignedIn, setShownSignedIn] = useState<boolean | null>(null);
+  if (isLoaded && shownSignedIn === null) setShownSignedIn(isSignedIn === true);
 
-  // Clerk reports sign-out only through its auth store (the native profile view
-  // and the T3 Connect page can both sign out), so this follows that store.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator when Clerk's auth store reports a sign-out from the profile view or Connect page
+  // Clerk reports sign-in and sign-out only through its auth store (the native
+  // auth/profile views and the T3 Connect page can change it), so this follows that store.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes auth screen once Clerk reports sign-in or sign-out finished
   useEffect(() => {
-    if (hasBeenSignedIn && isLoaded && isSignedIn === false) {
+    if (shownSignedIn !== null && isLoaded && (isSignedIn === true) !== shownSignedIn) {
       navigation.goBack();
     }
-  }, [hasBeenSignedIn, isLoaded, isSignedIn, navigation]);
+  }, [isLoaded, isSignedIn, navigation, shownSignedIn]);
 
   return (
     <View collapsable={false} className="flex-1 overflow-hidden bg-sheet">
-      {isLoaded ? (
-        hasBeenSignedIn ? (
-          <UserProfileView
-            customPages={USER_PROFILE_CUSTOM_PAGES}
-            isDismissible={false}
-            onHostBack={handleHostBack}
-          />
-        ) : (
-          <AuthView isDismissible={false} onHostBack={handleHostBack} />
-        )
-      ) : null}
+      {shownSignedIn === null ? null : shownSignedIn ? (
+        <UserProfileView
+          customPages={USER_PROFILE_CUSTOM_PAGES}
+          isDismissible={false}
+          onHostBack={handleHostBack}
+        />
+      ) : (
+        <AuthView isDismissible={false} onHostBack={handleHostBack} />
+      )}
     </View>
   );
 }

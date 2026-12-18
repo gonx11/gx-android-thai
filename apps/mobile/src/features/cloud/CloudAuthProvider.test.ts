@@ -16,6 +16,10 @@ vi.mock("@clerk/expo", () => ({
   useAuth: vi.fn(),
 }));
 
+vi.mock("@clerk/expo/resource-cache", () => ({
+  resourceCache: {},
+}));
+
 vi.mock("@clerk/expo/token-cache", () => ({
   tokenCache: {},
 }));

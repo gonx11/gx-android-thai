@@ -85,7 +85,11 @@ function PairingForm({
   const insets = useSafeAreaInsets();
   const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
   const [hostInput, setHostInput] = useState(
-    linked?.host ?? (initialPairing.host || (applicationId === "com.gonamol.agyterminal" ? "https://gnal-connect.gonamol43.workers.dev/ai/t3" : "")),
+    linked?.host ??
+      (initialPairing.host ||
+        (applicationId === "com.gonamol.agyterminal"
+          ? "https://gnal-connect.gonamol43.workers.dev/ai/t3"
+          : "")),
   );
   const [codeInput, setCodeInput] = useState(initialPairing.code);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -249,6 +253,8 @@ function PairingForm({
         }}
       >
         <View collapsable={false} className="gap-6.5">
+          {hasCloudPublicConfig() ? <T3ConnectSection /> : null}
+
           <PairingScanCard
             cameraActive={cameraPermission?.granted === true && screenFocused && !scanComplete}
             onScan={handleQrScan}
@@ -300,8 +306,6 @@ function PairingForm({
                   : gt`For machines on your local network or tailnet. The machine keeps its own provider credentials.`)}
             </Text>
           </View>
-
-          {hasCloudPublicConfig() ? <T3ConnectSection /> : null}
         </View>
       </ScrollView>
     </SettingsScreen>
