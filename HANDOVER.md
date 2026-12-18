@@ -131,3 +131,36 @@ adb -s 10.195.230.216:5555 install -r android-rich/app/build/outputs/apk/release
 - **Signature (`apksigner verify`)**: `Verifies` (v2 scheme, cert SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`)
 - **Gradle Result**: `BUILD SUCCESSFUL in 1h 14m 21s`
 - **Device Test (`24075RP89G`, USB ADB `210017af7d85`)**: `adb install -r` `Success` (`2.5.24-th-rich` `29` → `2.5.26-th-rich` `31`), Cold Launch `5363ms`, `PID 14968`, 0 crashes / 0 fatal JS errors.
+
+---
+
+## 9. ตำแหน่งเก็บกุญแจเซ็นแอปและการกู้คืน (Signing Keys & Recovery Vault)
+
+> **หมายเหตุสำหรับเอเจนต์/ผู้พัฒนาที่จะเข้ามาทำต่อ:** โฟลเดอร์โปรเจกต์บนเครื่อง `/home/gon/gon-server/home/projects/gx-android-thai` ถูกลบทำความสะอาดหลังปล่อยรุ่น `v2.5.26-th-rich` แล้ว ให้ clone จาก `https://github.com/gonx11/gx-android-thai` (สาขา `main`) ใหม่เมื่อต้องการทำงานต่อ
+
+1. **Private Vault Repo (กู้คืนลงเครื่องได้):** `https://github.com/gonx11/gx-android-keys` (Private)
+   - ไฟล์เข้ารหัส: `gx-android-v29-keys.tar.gz.cms` (บรรจุ `v29/debug.keystore`, `v29/archive.agekey`, `v29/KEYS-SHA256SUMS.txt`, `v29/METADATA.txt`)
+   - เข้ารหัสด้วย OpenSSL CMS (`AES-256-GCM` + `RSA-OAEP/SHA-256`) สำหรับผู้รับ `CN=GON Workspace Recovery 2026-12-15` (`RECIPIENT.pem`)
+   - Ciphertext SHA-256: `48ee258dac0ddf8b3a1953a2e113daadd771f34a5941c15ab2fb47018e77013b`
+   - ใช้ร่วมกับไฟล์ Private Recovery Key (`GON_WORKSPACE_RECOVERY_2026-12-15.pem`) ที่ผู้ใช้นำเก็บไว้นอก GitHub:
+
+   ```bash
+   sha256sum -c SHA256SUMS.txt
+   (
+     umask 077
+     mkdir -p ~/.local/share/gx-android-recovery
+     openssl cms -decrypt -binary -inform DER \
+       -inkey /path/to/GON_WORKSPACE_RECOVERY_2026-12-15.pem \
+       -in gx-android-v29-keys.tar.gz.cms \
+       | tar -xzf - -C ~/.local/share/gx-android-recovery
+     cd ~/.local/share/gx-android-recovery && sha256sum -c v29/KEYS-SHA256SUMS.txt
+   )
+   ```
+
+2. **GitHub Actions Secrets (ใช้ใน CI ของ `gonx11/gx-android-thai`):**
+   - `GX_ANDROID_KEYSTORE_B64` (base64 ของ `debug.keystore`)
+   - `GX_ARCHIVE_AGEKEY` (คีย์จาก `archive.agekey`)
+
+3. **ตำแหน่งสำรองบนเครื่องหลัก (ถ้ายังไม่ได้ลบ):**
+   - `/home/gon/.local/share/gx-android-recovery/v29/debug.keystore`
+   - `/home/gon/.local/share/gx-android-recovery/v29/archive.agekey`
