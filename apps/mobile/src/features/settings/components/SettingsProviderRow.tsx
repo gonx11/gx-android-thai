@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useGT } from "gt-react-native";
 import { Platform, Pressable, Switch, View } from "react-native";
 
@@ -6,6 +6,7 @@ import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { ThemedSwitch } from "../../../components/ui/ThemedSwitch";
 import { cn } from "../../../lib/cn";
+import { focusRingStyle, triggerHapticSafe } from "../../../lib/microInteractions";
 import { ConnectionStatusDot } from "../../connection/ConnectionStatusDot";
 
 /**
@@ -30,6 +31,7 @@ export function SettingsProviderRow(props: {
   };
 }) {
   const gt = useGT();
+  const [focused, setFocused] = useState(false);
   // Compact lists can contain dozens of switches. Use an Android View rather than
   // starting a new Compose host per item. Keep the existing separate press target.
   const compact = props.compact && Platform.OS === "android";
@@ -46,7 +48,10 @@ export function SettingsProviderRow(props: {
             />
           </View>
         </View>
-        <Text numberOfLines={1} className="min-w-0 shrink text-base font-t3-bold leading-snug text-foreground">
+        <Text
+          numberOfLines={1}
+          className="min-w-0 shrink text-base font-t3-bold leading-snug text-foreground"
+        >
           {props.label}
         </Text>
         {props.detail ? (
@@ -58,7 +63,14 @@ export function SettingsProviderRow(props: {
           </Text>
         ) : null}
       </View>
-      <Text className={compact && props.ready ? "text-xs font-t3-medium text-foreground" : "text-xs text-foreground-muted"} numberOfLines={2}>
+      <Text
+        className={
+          compact && props.ready
+            ? "text-xs font-t3-medium text-foreground"
+            : "text-xs text-foreground-muted"
+        }
+        numberOfLines={2}
+      >
         {props.description}
       </Text>
     </View>
@@ -66,16 +78,21 @@ export function SettingsProviderRow(props: {
   return (
     <View
       className={cn(
-        "flex-row items-center bg-grouped-card py-3.5", props.compact ? "gap-2 px-4" : "gap-3 px-4",
+        "flex-row items-center bg-grouped-card py-3.5",
+        props.compact ? "gap-2 px-4" : "gap-3 px-4",
         props.separated && "border-t border-border-subtle",
       )}
     >
       {props.onPress ? (
         <Pressable
-          className="min-w-0 flex-1 active:opacity-70"
+          focusable
+          className="min-w-0 flex-1 rounded-[10px] active:opacity-70"
+          style={focusRingStyle(focused, false, 10)}
           accessibilityRole="button"
           accessibilityLabel={gt`Manage ${{ provider: props.label }}`}
           accessibilityHint={props.description}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onPress={props.onPress}
         >
           {summary}
@@ -88,10 +105,13 @@ export function SettingsProviderRow(props: {
           accessibilityLabel={props.toggle.accessibilityLabel}
           disabled={props.toggle.disabled}
           value={props.toggle.value}
-          onValueChange={props.toggle.onValueChange}
-          trackColor={{true:"#2563eb",false:"#94a3b8"}}
+          onValueChange={(value) => {
+            triggerHapticSafe("selection");
+            props.toggle?.onValueChange(value);
+          }}
+          trackColor={{ true: "#2563eb", false: "#94a3b8" }}
           thumbColor="#ffffff"
-          style={{minWidth: 52, minHeight: 48}}
+          style={{ minWidth: 52, minHeight: 48 }}
         />
       ) : props.toggle ? (
         <ThemedSwitch

@@ -1,8 +1,10 @@
 import { GlassView } from "expo-glass-effect";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { withUniwind } from "uniwind";
 
 import { cn } from "../../lib/cn";
+import { focusRingStyle, triggerHapticSafe } from "../../lib/microInteractions";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { AppText } from "./AppText";
 import { SymbolView, type AppSymbolName } from "./AppSymbol";
@@ -24,6 +26,7 @@ export function Chip(props: {
   readonly accessibilityLabel?: string;
   readonly disabled?: boolean;
 }) {
+  const [focused, setFocused] = useState(false);
   const small = props.size === "small";
   const layout = cn(
     "flex-row items-center gap-1.5 rounded-2xl px-3",
@@ -72,14 +75,24 @@ export function Chip(props: {
         {content}
       </View>
     );
-  return props.onPress ? (
+  const onPress = props.onPress;
+  const focusRing = focusRingStyle(focused, Boolean(props.disabled), 16);
+  return onPress ? (
     <Pressable
+      focusable={!props.disabled}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityState={{ selected: props.selected, disabled: Boolean(props.disabled) }}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPress={() => {
+        if (props.disabled) return;
+        triggerHapticSafe("selection");
+        onPress();
+      }}
       hitSlop={6}
+      style={focusRing}
       className={props.disabled ? "opacity-45" : "active:opacity-70"}
     >
       {body}

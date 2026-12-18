@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { cn } from "../../lib/cn";
+import { focusRingStyle } from "../../lib/microInteractions.logic";
 import { useHoverGesture } from "../../lib/useHoverGesture";
 
 export function RowPressable({
@@ -12,6 +13,7 @@ export function RowPressable({
   interactionOpacity = 1,
   onFocus,
   onBlur,
+  style: userStyle,
   ...props
 }: Omit<ComponentProps<typeof Pressable>, "children"> & {
   readonly children: ReactNode;
@@ -20,12 +22,16 @@ export function RowPressable({
 }) {
   const { hovered, hoverGesture } = useHoverGesture(props.disabled ?? false);
   const [focused, setFocused] = useState(false);
-  const showInteraction = !props.disabled && (hovered || focused);
+  const focusRing = focusRingStyle(focused, props.disabled ?? false, 10);
   return (
     <GestureDetector gesture={hoverGesture}>
       <Pressable
         focusable={!props.disabled}
         {...props}
+        style={(state) => [
+          typeof userStyle === "function" ? userStyle(state) : userStyle,
+          state.pressed && !props.disabled ? { opacity: 0.94 } : undefined,
+        ]}
         onFocus={(event) => {
           setFocused(true);
           onFocus?.(event);
@@ -36,21 +42,27 @@ export function RowPressable({
         }}
         className={cn("relative overflow-hidden", className)}
       >
-        {() => (
-          <>
-            <View
-              pointerEvents="none"
-              className={cn("absolute inset-0", interactionClassName)}
-              style={{
-                opacity: showInteraction ? interactionOpacity : 0,
-                ...(focused && !props.disabled
-                  ? { borderWidth: 2, borderColor: "#54eaca", borderRadius: 10 }
-                  : null),
-              }}
-            />
-            {children}
-          </>
-        )}
+        {({ pressed }) => {
+          const showInteraction = !props.disabled && (hovered || focused || pressed);
+          const overlayOpacity = !showInteraction
+            ? 0
+            : pressed
+              ? Math.max(interactionOpacity, 0.85)
+              : interactionOpacity;
+          return (
+            <>
+              <View
+                pointerEvents="none"
+                className={cn("absolute inset-0", interactionClassName)}
+                style={{
+                  opacity: overlayOpacity,
+                  ...focusRing,
+                }}
+              />
+              {children}
+            </>
+          );
+        }}
       </Pressable>
     </GestureDetector>
   );

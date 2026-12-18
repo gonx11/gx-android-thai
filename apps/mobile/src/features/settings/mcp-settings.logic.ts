@@ -337,68 +337,88 @@ export type ManualMcpServerValidationResult =
   | { readonly ok: true; readonly name: McpServerName; readonly config: McpServerConfig }
   | { readonly ok: false; readonly error: string };
 
+export function validateMcpServerNameField(
+  rawName: string,
+  existingNames: ReadonlySet<string>,
+  editingName: string | null = null,
+): string | null {
+  const name = rawName.trim().toLowerCase();
+  if (name.length === 0) {
+    return m(msg("Enter a server name, such as notion or figma."));
+  }
+  if (name.length > MCP_NAME_MAX_CHARS || !MCP_NAME_PATTERN.test(name)) {
+    return m(
+      msg(
+        "Start with a letter from a to z. Use only lowercase letters, digits, hyphens and underscores.",
+      ),
+    );
+  }
+  if (RESERVED_NAMES.has(name)) {
+    return m(msg("This server name is reserved by T3 Code.")) + " (" + name + ")";
+  }
+  if (name !== editingName && existingNames.has(name)) {
+    return m(msg("A server with this name already exists.")) + " (" + name + ")";
+  }
+  return null;
+}
+
+export function validateMcpServerUrlField(rawUrl: string): string | null {
+  const url = rawUrl.trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) {
+    return m(msg("Enter a URL starting with https:// or http://."));
+  }
+  try {
+    const parsed = new URL(url);
+    if (
+      /\/(oauth2?\/)?(authorize|callback)\/?$/i.test(parsed.pathname) ||
+      (parsed.searchParams.has("state") &&
+        (parsed.searchParams.has("code") || parsed.searchParams.has("error"))) ||
+      (parsed.searchParams.has("client_id") && parsed.searchParams.has("redirect_uri"))
+    ) {
+      return m(msg("This is a sign-in or callback link. Enter the MCP server URL."));
+    }
+    if (
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.hash ||
+      url.includes("\\") ||
+      url.slice(url.indexOf("://") + 3).startsWith("/")
+    )
+      throw Error();
+  } catch {
+    return m(msg("Check the server name and port."));
+  }
+  return null;
+}
+
+export function validateMcpServerCommandField(rawCommand: string): string | null {
+  if (rawCommand.trim().length === 0) {
+    return m(msg("Enter a server command, such as npx."));
+  }
+  return null;
+}
+
+export function validateMcpServerArgsField(argsText: string): string | null {
+  if (!readArgs(argsText).balanced) {
+    return m(msg("Close the quotation marks in the arguments."));
+  }
+  return null;
+}
+
 export function validateManualMcpServerDraft(
   draft: ManualMcpServerDraft,
   existingNames: ReadonlySet<string>,
   editingName: string | null = null,
 ): ManualMcpServerValidationResult {
+  const nameError = validateMcpServerNameField(draft.name, existingNames, editingName);
+  if (nameError) return { ok: false, error: nameError };
   const name = draft.name.trim().toLowerCase();
-  if (name.length === 0) {
-    return { ok: false, error: m(msg("Enter a server name, such as notion or figma.")) };
-  }
-  if (name.length > MCP_NAME_MAX_CHARS || !MCP_NAME_PATTERN.test(name)) {
-    return {
-      ok: false,
-      error: m(
-        msg(
-          "Start with a letter from a to z. Use only lowercase letters, digits, hyphens and underscores.",
-        ),
-      ),
-    };
-  }
-  if (RESERVED_NAMES.has(name)) {
-    return {
-      ok: false,
-      error: m(msg("This server name is reserved by T3 Code.")) + " (" + name + ")",
-    };
-  }
-  if (name !== editingName && existingNames.has(name)) {
-    return {
-      ok: false,
-      error: m(msg("A server with this name already exists.")) + " (" + name + ")",
-    };
-  }
 
   if (draft.transportType === "http") {
+    const urlError = validateMcpServerUrlField(draft.url);
+    if (urlError) return { ok: false, error: urlError };
     const url = draft.url.trim();
-    if (!/^https?:\/\/\S+$/i.test(url)) {
-      return { ok: false, error: m(msg("Enter a URL starting with https:// or http://.")) };
-    }
-    try {
-      const parsed = new URL(url);
-      if (
-        /\/(oauth2?\/)?(authorize|callback)\/?$/i.test(parsed.pathname) ||
-        (parsed.searchParams.has("state") &&
-          (parsed.searchParams.has("code") || parsed.searchParams.has("error"))) ||
-        (parsed.searchParams.has("client_id") && parsed.searchParams.has("redirect_uri"))
-      ) {
-        return {
-          ok: false,
-          error: m(msg("This is a sign-in or callback link. Enter the MCP server URL.")),
-        };
-      }
-      if (
-        !parsed.hostname ||
-        parsed.username ||
-        parsed.password ||
-        parsed.hash ||
-        url.includes("\\") ||
-        url.slice(url.indexOf("://") + 3).startsWith("/")
-      )
-        throw Error();
-    } catch {
-      return { ok: false, error: m(msg("Check the server name and port.")) };
-    }
     return {
       ok: true,
       name: name as McpServerName,
@@ -413,13 +433,13 @@ export function validateManualMcpServerDraft(
     };
   }
 
+  const argsError = validateMcpServerArgsField(draft.argsText);
+  if (argsError) return { ok: false, error: argsError };
+  const commandError = validateMcpServerCommandField(draft.command);
+  if (commandError) return { ok: false, error: commandError };
+
   const parsedArgs = readArgs(draft.argsText);
-  if (!parsedArgs.balanced)
-    return { ok: false, error: m(msg("Close the quotation marks in the arguments.")) };
   const command = draft.command.trim();
-  if (command.length === 0) {
-    return { ok: false, error: m(msg("Enter a server command, such as npx.")) };
-  }
   return {
     ok: true,
     name: name as McpServerName,
@@ -433,6 +453,39 @@ export function validateManualMcpServerDraft(
       },
     },
   };
+}
+
+export function applyOptimisticServerToggle(
+  overrides: Readonly<Record<string, boolean>>,
+  name: string,
+  enabled: boolean,
+): Readonly<Record<string, boolean>> {
+  return { ...overrides, [name]: enabled };
+}
+
+export function clearOptimisticServerToggle(
+  overrides: Readonly<Record<string, boolean>>,
+  name: string,
+): Readonly<Record<string, boolean>> {
+  if (!Object.hasOwn(overrides, name)) return overrides;
+  const next = { ...overrides };
+  delete next[name];
+  return next;
+}
+
+/**
+ * Only servers without redacted secrets or OAuth client secrets can be restored cleanly client-side
+ * without losing credentials.
+ */
+export function canUndoRemovedMcpServer(config: McpServerConfig | undefined): boolean {
+  if (!config) return false;
+  if (config.transport.type === "http") {
+    return (
+      !config.transport.headers.some((header) => header.valueRedacted) &&
+      !config.transport.oauth?.clientSecret?.valueRedacted
+    );
+  }
+  return !config.transport.env.some((entry) => entry.valueRedacted);
 }
 
 // Compare the configured transport before reusing a cached sign-in badge.

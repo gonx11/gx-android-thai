@@ -5,6 +5,7 @@ import { Alert, Modal, Pressable, ScrollView, View, useWindowDimensions } from "
 import { Image, type ImageRef } from "expo-image";
 import { fetch } from "expo/fetch";
 import { AppText as Text } from "../../components/ui/AppText";
+import { focusRingStyle } from "../../lib/microInteractions.logic";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { keyedItems, phoneModel, imageLink, publicLink, type Media, type Card } from "./richCards";
 
@@ -362,6 +363,7 @@ function Photo({
 
   const [failed, fail] = useState(false);
   const [open, show] = useState(false);
+  const [focused, setFocused] = useState(false);
   const automatic = enabled ? automaticSource(media) : null;
   const image = attempt ? media.image : automatic?.image;
   const wiki = attempt ? media.wiki : automatic?.wiki;
@@ -405,17 +407,17 @@ function Photo({
     : photo?.article
       ? "Wikipedia · " + photo.article
       : photo?.host;
-  const placeholder = failed
-    ? "โหลดภาพไม่ได้ · ลองอีกครั้ง"
-    : automatic || attempt
-      ? "กำลังโหลดรูป…"
-      : "ดูภาพประกอบ";
+  const isLoading = !photo && !failed && Boolean(automatic || attempt);
+  const placeholder = failed ? "โหลดภาพไม่ได้ · ลองอีกครั้ง" : isLoading ? "กำลังโหลดรูป…" : "ดูภาพประกอบ";
   return (
     <View style={{ gap: 5 }}>
       <Pressable
+        focusable={!shouldLoad}
         accessibilityRole="button"
         accessibilityLabel={photo ? "ขยายภาพ " + title : placeholder + " " + title}
         disabled={shouldLoad}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onPress={() => {
           if (photo) show(true);
           else {
@@ -424,11 +426,14 @@ function Photo({
           }
         }}
         className="rounded-2xl overflow-hidden bg-subtle active:opacity-80"
-        style={{
-          height: photo || automatic || attempt ? height : 62,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
+        style={[
+          {
+            height: photo || automatic || attempt ? height : 62,
+            alignItems: "center",
+            justifyContent: "center",
+          },
+          focusRingStyle(focused, shouldLoad, 16),
+        ]}
       >
         {photo ? (
           <Image
@@ -443,6 +448,12 @@ function Photo({
               fail(true);
             }}
           />
+        ) : isLoading ? (
+          <View className="w-full items-center justify-center gap-2 px-6">
+            <View className="h-3 w-2/3 rounded-full bg-subtle-strong opacity-75" />
+            <View className="h-2.5 w-1/2 rounded-full bg-subtle-strong opacity-60" />
+            <Text className="px-2 text-center text-sm text-foreground-muted">{placeholder}</Text>
+          </View>
         ) : (
           <Text className="px-2 text-center text-sm text-foreground-muted">{placeholder}</Text>
         )}
@@ -478,7 +489,7 @@ function Photo({
         </Pressable>
       ) : photo || automatic || attempt ? (
         <Text numberOfLines={1} className="text-xs text-foreground-muted">
-          {caption ?? (media.image ? new URL(media.image).hostname : "Wikipedia")}
+          {caption ?? (media.image ? new URL(media.image).hostname : gt`Wikipedia`)}
         </Text>
       ) : null}
       {photo && open ? (
@@ -533,7 +544,7 @@ function Source({ url, label }: { url: string | undefined; label?: string }) {
         )
       }
       className="rounded-xl bg-subtle px-3 py-3 active:opacity-60"
-      style={focused ? { borderWidth: 2, borderColor: "#54eaca" } : undefined}
+      style={focusRingStyle(focused, false, 12)}
     >
       <Text numberOfLines={2} className="font-semibold">
         {label ? label + " · " : ""}
@@ -553,6 +564,7 @@ function symbol(s: string) {
 function DataTable({ card }: { card: Extract<Card, { type: "table" }> }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
+  const [focused, setFocused] = useState(false);
   const rows = expanded ? card.rows : card.rows.slice(0, 5);
   return (
     <View className="gap-3 rounded-2xl border border-border bg-card p-3">
@@ -583,9 +595,13 @@ function DataTable({ card }: { card: Extract<Card, { type: "table" }> }) {
       </ScrollView>
       {card.rows.length > 5 ? (
         <Pressable
+          focusable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
-          className="rounded-xl bg-subtle p-3"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={focusRingStyle(focused, false, 12)}
+          className="rounded-xl bg-subtle p-3 active:opacity-70"
           onPress={() => setExpanded(!expanded)}
         >
           <Text>{expanded ? gt`Show less` : "ดูทั้งหมด " + card.rows.length + " แถว"}</Text>
@@ -596,7 +612,9 @@ function DataTable({ card }: { card: Extract<Card, { type: "table" }> }) {
   );
 }
 function BarChart({ card }: { card: Extract<Card, { type: "chart" }> }) {
+  const gt = useGT();
   const [selection, select] = useState<string | null>(null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const points = keyedItems(card.points, (point) => point.label);
   const chosen = points.some((point) => point.key === selection) ? selection : null;
   const values = card.points.map((p) => p.value);
@@ -613,10 +631,15 @@ function BarChart({ card }: { card: Extract<Card, { type: "chart" }> }) {
         return (
           <Pressable
             key={key}
+            focusable
             accessibilityRole="button"
+            accessibilityHint={gt`แตะเพื่อเน้นแท่งข้อมูลนี้`}
             accessibilityState={{ selected: chosen === key }}
+            onFocus={() => setFocusedKey(key)}
+            onBlur={() => setFocusedKey((prev) => (prev === key ? null : prev))}
             onPress={() => select(chosen === key ? null : key)}
-            className="gap-1 py-2"
+            style={focusRingStyle(focusedKey === key, false, 10)}
+            className="gap-1 rounded-[10px] px-1 py-2 active:opacity-75"
           >
             <View className="flex-row flex-wrap justify-between gap-1">
               <Text>{label}</Text>

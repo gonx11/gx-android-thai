@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { SymbolView } from "./AppSymbol";
 import { NativeThemeHost } from "./NativeThemeHost.android";
 import {
@@ -13,15 +14,23 @@ import {
 import { defaultMinSize, fillMaxWidth, size } from "@expo/ui/jetpack-compose/modifiers";
 import { View } from "react-native";
 
+import { createInFlightGuard } from "../../lib/microInteractions.logic";
 import { useControlTheme } from "./useControlTheme";
 import { useScaledTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import type { ButtonProps } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 
 export function Button(props: ButtonProps) {
+  const pressGuardRef = useRef<ReturnType<typeof createInFlightGuard> | null>(null);
   const { colors } = useControlTheme();
   const typography = useScaledTextRole("footnote");
   const { scale, mediumIconSize } = useAndroidControlSizing();
+  const disabled = Boolean(props.disabled || props.loading);
+  const handlePress = () => {
+    if (disabled) return;
+    if (pressGuardRef.current === null) pressGuardRef.current = createInFlightGuard();
+    void pressGuardRef.current.run(props.onPress);
+  };
   const tone = props.tone ?? "secondary";
   const Component =
     tone === "text" ? TextButton : tone === "secondary" ? FilledTonalButton : ComposeButton;
@@ -52,13 +61,11 @@ export function Button(props: ButtonProps) {
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityHint={props.accessibilityHint}
       accessibilityState={{
-        disabled: Boolean(props.disabled || props.loading),
+        disabled,
         busy: Boolean(props.loading),
       }}
       accessibilityActions={[{ name: "activate" }]}
-      onAccessibilityAction={() => {
-        if (!props.disabled && !props.loading) props.onPress();
-      }}
+      onAccessibilityAction={handlePress}
       style={props.fullWidth ? { width: "100%" } : { alignSelf: "flex-start" }}
     >
       <View importantForAccessibility="no-hide-descendants">
@@ -68,8 +75,8 @@ export function Button(props: ButtonProps) {
           style={props.fullWidth ? { width: "100%" } : { alignSelf: "flex-start" }}
         >
           <Component
-            enabled={!props.disabled && !props.loading}
-            onClick={props.onPress}
+            enabled={!disabled}
+            onClick={handlePress}
             modifiers={[
               defaultMinSize({ minHeight: 48 }),
               ...(props.fullWidth ? [fillMaxWidth()] : []),

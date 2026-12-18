@@ -22,6 +22,7 @@ import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 
+import { AnimatedCountBadge } from "../../components/ui/AnimatedCountBadge";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -546,6 +547,7 @@ function ThreadListSelectionBar(props: {
       <View className="px-3 pb-3 pt-2">
         <View className="flex-row items-center gap-2">
           <Pressable
+            focusable={!busy}
             accessibilityRole="button"
             accessibilityLabel={gt`Cancel selection`}
             accessibilityState={{ disabled: busy }}
@@ -563,16 +565,21 @@ function ThreadListSelectionBar(props: {
               weight="semibold"
             />
           </Pressable>
-          <View className="min-w-0 flex-1" accessibilityLiveRegion="polite">
+          <View
+            className="min-w-0 flex-1 flex-row items-center gap-2"
+            accessibilityLiveRegion="polite"
+          >
+            {selectedCount > 0 ? <AnimatedCountBadge count={selectedCount} tone="primary" /> : null}
             <AppText
               textRole="footnote"
               numberOfLines={1}
-              className="font-t3-semibold text-foreground"
+              className="min-w-0 shrink font-t3-semibold text-foreground"
             >
               {countLabel}
             </AppText>
           </View>
           <Pressable
+            focusable={!busy && props.visibleCount > 0}
             accessibilityRole="button"
             accessibilityLabel={props.allVisibleSelected ? gt`Deselect all` : gt`Select all`}
             accessibilityState={{ disabled: busy || props.visibleCount === 0 }}
@@ -594,6 +601,7 @@ function ThreadListSelectionBar(props: {
         <View className="mb-2.5 mt-1 h-px bg-border-subtle" />
         <View className="flex-row items-center gap-2">
           <Pressable
+            focusable={!primaryMeta.disabled}
             accessibilityRole="button"
             accessibilityLabel={primaryMeta.label}
             accessibilityState={{ disabled: primaryMeta.disabled }}
@@ -627,6 +635,7 @@ function ThreadListSelectionBar(props: {
 
           {secondaryIsWake ? (
             <Pressable
+              focusable={!busy && plan.unsnooze.length > 0}
               accessibilityRole="button"
               accessibilityLabel={secondaryLabel}
               accessibilityState={{ disabled: busy || plan.unsnooze.length === 0 }}

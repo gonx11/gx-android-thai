@@ -101,3 +101,33 @@ adb -s 10.195.230.216:5555 install -r android-rich/app/build/outputs/apk/release
 
 1. **60-minute continuous stability soak test** on Home Stick (`10.195.230.216:5555`) + live server environment pairing (currently `สภาพแวดล้อม: 0` on fresh Home Stick install, so live WebSocket sync & live MCP/CapCut server round-trip require adding the user's server environment).
 2. **GitHub Push / PR / Release `v2.5.25-th-rich`**: Branch `fix/gx-stability-home-stick` is committed locally only; awaiting explicit user approval before `git push` or `gh release create`.
+
+---
+
+## 8. Verified Micro-interactions (`/Skills/12`) & Build `v2.5.26-th-rich` (`versionCode 31`, 2026-12-18)
+
+### Micro-interactions Applied (`/notion/Skills/12`)
+
+- **Shared Helpers**: `apps/mobile/src/lib/microInteractions.logic.ts`, `apps/mobile/src/lib/microInteractions.ts`, and `apps/mobile/src/lib/microInteractions.logic.test.ts` (D-Pad `#54eaca` focus ring style, async double-tap in-flight guard, hold-to-confirm progress clamp, badge bump predicate, lazy `triggerHapticSafe`).
+- **Verified Copy Feedback**: `apps/mobile/src/lib/copyTextWithHaptic.ts` + `apps/mobile/src/features/threads/CopyTextButton.tsx` (await clipboard write before haptic, in-flight guard, TalkBack announcement, checkmark scale animation with `ReduceMotion.System`, D-Pad focus ring).
+- **Core UI Controls**: `RowPressable.tsx`, `Button.tsx`, `Button.android.tsx`, `Chip.tsx`, `SecretRevealButton.tsx`, `NativeSwitch.android.tsx`, `NumberField.android.tsx` (press feedback, focus rings, double-tap guards, TalkBack `adjustable` increment/decrement actions).
+- **New UI Primitives**: `Skeleton.tsx` (`SkeletonBlock`, `SkeletonRowList`), `AnimatedCountBadge.tsx`, and `HoldToConfirmButton.tsx` (900ms hold progress + accessible dialog fallback).
+- **MCP & Plugins Screen**: `SettingsMcpRouteScreen.tsx`, `mcp-settings.logic.ts`, `SettingsProviderRow.tsx`, `GonDesktopButton.tsx` (pull-to-refresh + button fallback, skeleton loading, optimistic switch toggles with rollback, copy button, hold-to-confirm server removal, reversible Undo toast when no redacted secrets exist, inline field validation).
+- **Rich Cards & Thread List**: `RichCardView.tsx`, `ThreadListSelectionBar.tsx`, `thread-list-v2-items.tsx` (image loading placeholders, D-Pad focus rings on cards/tables/charts, selection badge bump, `primarySwipeAction` accessibility action).
+
+### Pre-Build Verification
+
+- `pnpm --filter @t3tools/mobile typecheck`: **PASS** (0 errors)
+- `pnpm vp lint`: **PASS** (0 warnings / 0 errors across 21 new/core files; 0 issues in edited sections of remaining 3 files)
+- `pnpm vp test run` (10 unit & React test files): **PASS** (10/10 files, 68/68 tests)
+- `reactCompilerCoverage.test.ts` (all modified & new source files): **PASS**
+
+### Build Artifact & On-Device Smoke Verification
+
+- **APK File**: `/tmp/GX-Thai-MCP-2.5.26-Rich-Universal.apk` (`159,843,224` bytes)
+- **Version**: `2.5.26-th-rich` (`versionCode: 31`, `minSdk: 24`, `targetSdk: 36`)
+- **SHA-256**: `d0968f5dea96c0cab087202b8afadf71cb7abab8ba90341289e0afa891fa1e31`
+- **Included ABIs**: `armeabi-v7a` + `arm64-v8a`
+- **Signature (`apksigner verify`)**: `Verifies` (v2 scheme, cert SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`)
+- **Gradle Result**: `BUILD SUCCESSFUL in 1h 14m 21s`
+- **Device Test (`24075RP89G`, USB ADB `210017af7d85`)**: `adb install -r` `Success` (`2.5.24-th-rich` `29` → `2.5.26-th-rich` `31`), Cold Launch `5363ms`, `PID 14968`, 0 crashes / 0 fatal JS errors.

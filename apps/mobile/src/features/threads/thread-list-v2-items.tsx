@@ -2050,6 +2050,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const showsSlimIssues =
     Boolean(firstIssue) && !rowLayout.hidden.some((token) => token.id === "issues");
+  const cardAccessibilityActions = useMemo(
+    () => [
+      ...rowAccessibilityActions,
+      ...(canSwipe && !props.preview
+        ? [{ name: "primarySwipeAction", label: primaryAction.accessibilityLabel }]
+        : []),
+    ],
+    [canSwipe, primaryAction.accessibilityLabel, props.preview, rowAccessibilityActions],
+  );
   const slimAccessibilityActions = useMemo(
     () => [
       ...(showsSlimIssues && issueBadgeLabel && !props.preview
@@ -2059,13 +2068,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [{ name: "dismissWoke", label: gt`Dismiss Woke notification` }]
         : []),
       ...(hostPressure ? [{ name: "hostPressure", label: hostPressure.title }] : []),
+      ...(canSwipe && !props.preview
+        ? [{ name: "primarySwipeAction", label: primaryAction.accessibilityLabel }]
+        : []),
     ],
     [
+      canSwipe,
       gt,
       hostPressure,
       inFolder,
       issueBadgeLabel,
       pendingSync,
+      primaryAction.accessibilityLabel,
       props.preview,
       showsSlimIssues,
       showsWoke,
@@ -2096,7 +2110,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole={selectionMode ? "checkbox" : "button"}
         accessibilityState={selectionMode ? { checked: multiSelected } : { selected }}
-        accessibilityActions={selectionMode ? undefined : rowAccessibilityActions}
+        accessibilityActions={selectionMode ? undefined : cardAccessibilityActions}
         onAccessibilityAction={
           selectionMode
             ? undefined
@@ -2106,6 +2120,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
                 if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
                   showThreadHostPressureNote(hostPressure);
+                }
+                if (event.nativeEvent.actionName === "primarySwipeAction") {
+                  primaryAction.onPress();
                 }
               }
         }
@@ -2147,6 +2164,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 if (event.nativeEvent.actionName === "dismissWoke") handleAcknowledgeWoke();
                 if (event.nativeEvent.actionName === "hostPressure" && hostPressure) {
                   showThreadHostPressureNote(hostPressure);
+                }
+                if (event.nativeEvent.actionName === "primarySwipeAction") {
+                  primaryAction.onPress();
                 }
               }
         }

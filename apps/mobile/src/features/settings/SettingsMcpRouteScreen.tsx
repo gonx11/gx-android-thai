@@ -17,9 +17,7 @@ import {
   type McpServerConfig,
   type McpServerName,
 } from "@t3tools/contracts";
-import * as Haptics from "expo-haptics";
-import { Image } from "expo-image";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createMobileReturnStore } from "./mcp-mobile-return";
 import { useSuppressAndroidHomeFab } from "../home/FabScrollContext";
@@ -38,16 +36,23 @@ import * as WebBrowser from "expo-web-browser";
 import { MarketplaceButton } from "./MarketplaceButton";
 import { isMcpAuthorizationUrl } from "./plugin-marketplace";
 
-import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { AnimatedCountBadge } from "../../components/ui/AnimatedCountBadge";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { HoldToConfirmButton } from "../../components/ui/HoldToConfirmButton";
 import { Notice } from "../../components/ui/Notice";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { SearchField } from "../../components/ui/SearchField";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { Sheet } from "../../components/ui/Sheet";
+import { SkeletonRowList } from "../../components/ui/Skeleton";
+import { Toast } from "../../components/ui/Toast";
+import { cn } from "../../lib/cn";
+import { triggerHapticSafe } from "../../lib/microInteractions";
+import { CopyTextButton } from "../threads/CopyTextButton";
 import { NativeModules } from "react-native";
 
 type MobileMcpBrowser = {
@@ -77,7 +82,11 @@ import { SettingsProviderRow } from "./components/SettingsProviderRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import { Image } from "expo-image";
 import {
+  applyOptimisticServerToggle,
+  canUndoRemovedMcpServer,
+  clearOptimisticServerToggle,
   configOf,
   filterAgentMcpServers,
   findSavedNameForAgentServer,
@@ -93,6 +102,10 @@ import {
   mcpEditIssue,
   preserveMcpSettings,
   validateManualMcpServerDraft,
+  validateMcpServerArgsField,
+  validateMcpServerCommandField,
+  validateMcpServerNameField,
+  validateMcpServerUrlField,
   type ManualMcpServerDraft,
   type McpServerGroup,
 } from "./mcp-settings.logic";
@@ -182,6 +195,29 @@ export function SettingsMcpRouteScreen() {
   const focused = useIsFocused();
   useSuppressAndroidHomeFab(focused && Platform.OS === "android");
   const { selectedTargets } = useSettingsEnvironmentFilter();
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const pullTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pull-to-refresh timer on unmount
+  useEffect(
+    () => () => {
+      if (pullTimerRef.current !== null) clearTimeout(pullTimerRef.current);
+    },
+    [],
+  );
+
+  const handlePullRefresh = () => {
+    if (pullRefreshing) return;
+    triggerHapticSafe("light");
+    setPullRefreshing(true);
+    setRefreshSignal((value) => value + 1);
+    if (pullTimerRef.current !== null) clearTimeout(pullTimerRef.current);
+    pullTimerRef.current = setTimeout(() => {
+      pullTimerRef.current = null;
+      setPullRefreshing(false);
+    }, 700);
+  };
 
   return (
     <SettingsScreen
@@ -203,6 +239,9 @@ export function SettingsMcpRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={pullRefreshing} onRefresh={handlePullRefresh} />
+        }
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 24 }}
@@ -218,6 +257,7 @@ export function SettingsMcpRouteScreen() {
               key={target.environmentId}
               target={target}
               showEnvironmentLabel={selectedTargets.length > 1}
+              refreshSignal={refreshSignal}
             />
           ))
         )}
@@ -230,6 +270,7 @@ export function SettingsMcpRouteScreen() {
 function EnvironmentMcpSection(props: {
   readonly target: SettingsTarget;
   readonly showEnvironmentLabel: boolean;
+  readonly refreshSignal: number;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -272,11 +313,36 @@ function EnvironmentMcpSection(props: {
   const gatewaySearchRef = useRef<TextInputInstance>(null);
   const lastRefresh = useRef(0);
   const refreshGateway = gatewayQuery.refresh;
+  const refreshAgent = agentQuery.refresh;
   const gatewayPending = gatewayQuery.isPending;
+  const prevRefreshSignalRef = useRef(props.refreshSignal);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- forwards parent pull-to-refresh gesture to environment queries
+  useEffect(() => {
+    if (prevRefreshSignalRef.current === props.refreshSignal) return;
+    prevRefreshSignalRef.current = props.refreshSignal;
+    refreshGateway();
+    if (showAgents) refreshAgent();
+  }, [props.refreshSignal, refreshGateway, refreshAgent, showAgents]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records last successful gateway fetch timestamp for foreground resume throttle
   useEffect(() => {
     if (gatewayQuery.successResult) lastRefresh.current = Date.now();
   }, [gatewayQuery.successResult]);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [optimisticGateway, setOptimisticGateway] = useState<boolean | null>(null);
+  const [optimisticEnabled, setOptimisticEnabled] = useState<Readonly<Record<string, boolean>>>({});
+  const [undoRemoved, setUndoRemoved] = useState<{
+    readonly name: string;
+    readonly config: McpServerConfig;
+  } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending undo toast timer on unmount
+  useEffect(
+    () => () => {
+      if (undoTimerRef.current !== null) clearTimeout(undoTimerRef.current);
+    },
+    [],
+  );
+  const displayedGatewayEnabled = optimisticGateway ?? gatewayEnabled;
   const [banner, setBanner] = useState<{
     readonly tone: "default" | "danger";
     readonly message: string;
@@ -290,6 +356,7 @@ function EnvironmentMcpSection(props: {
     pendingLogin?.server ?? null,
   );
   const selectedServerName = chosenServer ?? pendingLogin?.server ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to AppState foreground transitions to refresh gateway status
   useEffect(() => {
     if (!focused) return;
     const listener = AppState.addEventListener("change", (state) => {
@@ -343,7 +410,7 @@ function EnvironmentMcpSection(props: {
         if (msgText) setBanner({ tone: "danger", message: msgText });
         return false;
       }
-      void Haptics.selectionAsync();
+      triggerHapticSafe("selection");
       if (successMessage) setBanner({ tone: "default", message: successMessage });
       return true;
     };
@@ -362,12 +429,19 @@ function EnvironmentMcpSection(props: {
   };
 
   const toggleGateway = async (enabled: boolean) => {
+    if (pending.current) return;
+    setOptimisticGateway(enabled);
     const ok = await runSettingsPatch(
       "gateway",
       { mcpGatewayEnabled: enabled },
       enabled ? gt`MCP Gateway enabled.` : gt`MCP Gateway turned off.`,
     );
-    if (ok) gatewayQuery.refresh();
+    setOptimisticGateway(null);
+    if (ok) {
+      gatewayQuery.refresh();
+    } else {
+      triggerHapticSafe("error");
+    }
   };
 
   const toggleConfiguredServer = async (
@@ -375,10 +449,39 @@ function EnvironmentMcpSection(props: {
     config: McpServerConfig,
     enabled: boolean,
   ) => {
+    if (pending.current) return;
+    setOptimisticEnabled((prev) => applyOptimisticServerToggle(prev, name, enabled));
     const ok = await runSettingsPatch(`toggle:${name}`, {
       mcpServers: { [name]: { ...config, enabled } },
     });
-    if (ok) gatewayQuery.refresh();
+    setOptimisticEnabled((prev) => clearOptimisticServerToggle(prev, name));
+    if (ok) {
+      gatewayQuery.refresh();
+    } else {
+      triggerHapticSafe("error");
+    }
+  };
+
+  const restoreRemovedServer = async (removed: {
+    readonly name: string;
+    readonly config: McpServerConfig;
+  }) => {
+    if (undoTimerRef.current !== null) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoRemoved(null);
+    const ok = await runSettingsPatch(
+      `restore:${removed.name}`,
+      { mcpServers: { [removed.name]: removed.config } },
+      `กู้คืน ${removed.name} แล้ว`,
+    );
+    if (ok) {
+      gatewayQuery.refresh();
+      agentQuery.refresh();
+    } else {
+      triggerHapticSafe("error");
+    }
   };
 
   const importSingleAgentServer = async (server: AgentMcpServer) => {
@@ -508,14 +611,16 @@ function EnvironmentMcpSection(props: {
   };
 
   const serverStatusText = (server: McpGatewayServer, cfg: McpServerConfig | undefined): string => {
+    const effectiveEnabled =
+      optimisticEnabled[server.name] ?? (cfg ? cfg.enabled : server.unavailable !== "turned-off");
     if (isLocked(server.name)) return "ล็อกโดยนโยบายเครื่อง";
-    if (cfg && !cfg.enabled) return "ปิดอยู่";
+    if (!effectiveEnabled) return "ปิดอยู่";
     if (!gatewayQuery.data && cfg?.transport.type === "http") return "รอตรวจสถานะ";
     if (server.signIn === "signed-in") return "เชื่อมต่อแล้ว";
     if (server.signIn === "signed-out")
       return !canManage
         ? "รออนุญาตจากเครื่องหลัก"
-        : gatewayEnabled
+        : displayedGatewayEnabled
           ? "แตะเพื่อเชื่อมต่อ"
           : gt`Enable the gateway first`;
     const summary = server.summary;
@@ -529,6 +634,23 @@ function EnvironmentMcpSection(props: {
     <View className="gap-5">
       {banner ? (
         <Notice tone={banner.tone} message={banner.message} onDismiss={() => setBanner(null)} />
+      ) : null}
+      {undoRemoved ? (
+        <Toast
+          message={gt`ลบ ${{ server: undoRemoved.name }} แล้ว`}
+          dismissMode="button"
+          action={{
+            label: gt`Undo`,
+            onPress: () => void restoreRemovedServer(undoRemoved),
+          }}
+          onDismiss={() => {
+            if (undoTimerRef.current !== null) {
+              clearTimeout(undoTimerRef.current);
+              undoTimerRef.current = null;
+            }
+            setUndoRemoved(null);
+          }}
+        />
       ) : null}
 
       {canManage ? (
@@ -570,7 +692,7 @@ function EnvironmentMcpSection(props: {
           <SettingsSection
             title={`${gt`MCP Gateway`}${suffix}`}
             footer={
-              gatewayEnabled
+              displayedGatewayEnabled
                 ? "แตะชื่อเพื่อแก้ไข URL หรือจัดการบัญชี ใช้สวิตช์เพื่อเปิดหรือปิด"
                 : "เปิด Gateway เพื่อเชื่อมต่อบริการ OAuth"
             }
@@ -579,11 +701,11 @@ function EnvironmentMcpSection(props: {
               label={
                 gatewayQuery.data === null && settings === null
                   ? gt`Checking…`
-                  : gatewayEnabled
+                  : displayedGatewayEnabled
                     ? gt`Accepting connections`
                     : gt`Connections disabled`
               }
-              value={gatewayEnabled}
+              value={displayedGatewayEnabled}
               disabled={!canToggleGateway || busyKey !== null}
               onValueChange={(value) => void toggleGateway(value)}
             />
@@ -631,9 +753,15 @@ function EnvironmentMcpSection(props: {
           ) : null}
           {gatewayServers.length > 0 ? (
             <View className="gap-2">
-              <Text className="text-base font-t3-medium text-foreground">
-                {"เซิร์ฟเวอร์ของคุณ · " + gatewayServers.length}
-              </Text>
+              <View className="flex-row items-center gap-2">
+                <Text className="text-base font-t3-medium text-foreground">
+                  <T>เซิร์ฟเวอร์ของคุณ</T>
+                </Text>
+                <AnimatedCountBadge
+                  count={gatewayServers.length}
+                  accessibilityLabel={gt`เซิร์ฟเวอร์ของคุณ ${{ count: gatewayServers.length }}`}
+                />
+              </View>
               <View className="flex-row">
                 <SearchField
                   inputRef={gatewaySearchRef}
@@ -657,10 +785,7 @@ function EnvironmentMcpSection(props: {
           {gatewayQuery.error && gatewayServers.length === 0 ? null : gatewayQuery.data === null &&
             gatewayServers.length === 0 ? (
             <SettingsSection title={`${gt`MCP servers`}${suffix}`}>
-              <View className="flex-row items-center gap-3 px-4 py-4">
-                <AppActivityIndicator colorClassName="accent-foreground-muted" />
-                <Text className="text-sm text-foreground-muted">{gt`Checking MCP servers…`}</Text>
-              </View>
+              <SkeletonRowList count={3} accessibilityLabel={gt`Checking MCP servers…`} />
             </SettingsSection>
           ) : gatewayServers.length === 0 ? (
             <SettingsSection title={`${gt`MCP servers`}${suffix}`}>
@@ -672,10 +797,16 @@ function EnvironmentMcpSection(props: {
             </SettingsSection>
           ) : (
             page.rows.map(({ group, servers, total }) => (
-              <SettingsSection key={group} title={groupTitle(group) + " · " + total}>
+              <SettingsSection
+                key={group}
+                title={groupTitle(group)}
+                trailing={<AnimatedCountBadge count={total} />}
+              >
                 {servers.map((server, index) => {
                   const cfg = configOf(configs, server.name);
-                  const enabled = cfg ? cfg.enabled : server.unavailable !== "turned-off";
+                  const enabled =
+                    optimisticEnabled[server.name] ??
+                    (cfg ? cfg.enabled : server.unavailable !== "turned-off");
                   const isReady =
                     enabled &&
                     (server.signIn === "signed-in" ||
@@ -739,10 +870,12 @@ function EnvironmentMcpSection(props: {
       {showAgents ? (
         <View className="gap-3">
           <View className="flex-row items-center justify-between px-1">
-            <Text className="text-xs font-t3-medium uppercase tracking-wide text-foreground-muted">
-              {gt`Local plugins (`}
-              {allAgentServers.length})
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <Text className="text-xs font-t3-medium uppercase tracking-wide text-foreground-muted">
+                {gt`Local plugins`}
+              </Text>
+              <AnimatedCountBadge count={allAgentServers.length} />
+            </View>
           </View>
 
           <View className="flex-row flex-wrap items-center gap-2">
@@ -800,10 +933,7 @@ function EnvironmentMcpSection(props: {
 
           <SettingsSection footer="เปิดสวิตช์เพื่อเพิ่มปลั๊กอิน แล้วแตะชื่อเพื่อเชื่อมต่อบัญชี">
             {agentQuery.data === null && agentQuery.isPending ? (
-              <View className="flex-row items-center gap-3 px-4 py-4">
-                <AppActivityIndicator colorClassName="accent-foreground-muted" />
-                <Text className="text-sm text-foreground-muted">{gt`Looking for local plugins…`}</Text>
-              </View>
+              <SkeletonRowList count={3} accessibilityLabel={gt`Looking for local plugins…`} />
             ) : visibleAgentServers.length === 0 ? (
               <View className="px-4 py-4">
                 <Text className="text-sm text-foreground-muted">
@@ -911,10 +1041,16 @@ function EnvironmentMcpSection(props: {
         <McpGatewayServerSheet
           environmentId={environmentId}
           server={selectedServer}
-          config={configOf(configs, selectedServer.name)}
-          gatewayEnabled={gatewayEnabled}
+          config={(() => {
+            const rawConfig = configOf(configs, selectedServer.name);
+            if (!rawConfig) return undefined;
+            const optimistic = optimisticEnabled[selectedServer.name];
+            return optimistic === undefined ? rawConfig : { ...rawConfig, enabled: optimistic };
+          })()}
+          gatewayEnabled={displayedGatewayEnabled}
           key={selectedServer.name}
           canToggleGateway={canToggleGateway && busyKey === null}
+          refreshing={gatewayQuery.isPending}
           onRefresh={() => gatewayQuery.refresh()}
           saving={busyKey !== null}
           onToggle={(enabled) => {
@@ -932,6 +1068,14 @@ function EnvironmentMcpSection(props: {
               original: cfg,
               initial: serverDraft(name, cfg),
             });
+          }}
+          onRemoved={(removed) => {
+            if (undoTimerRef.current !== null) clearTimeout(undoTimerRef.current);
+            setUndoRemoved(removed);
+            undoTimerRef.current = setTimeout(() => {
+              undoTimerRef.current = null;
+              setUndoRemoved(null);
+            }, 8000);
           }}
           onChanged={() => {
             gatewayQuery.refresh();
@@ -1049,12 +1193,17 @@ function McpGatewayServerSheet(props: {
   readonly gatewayEnabled: boolean;
   readonly canManage: boolean;
   readonly canToggleGateway: boolean;
+  readonly refreshing: boolean;
   readonly onRefresh: () => void;
   readonly saving: boolean;
   readonly onToggle: (enabled: boolean) => void;
   readonly canEdit: boolean;
   readonly onEnableGateway: () => Promise<void>;
   readonly onEdit: (name: string, config: McpServerConfig) => void;
+  readonly onRemoved?: (removed: {
+    readonly name: string;
+    readonly config: McpServerConfig;
+  }) => void;
   readonly onChanged: () => void;
   readonly onClose: () => void;
 }) {
@@ -1090,7 +1239,6 @@ function McpGatewayServerSheet(props: {
   const starting = useRef(false);
   const [callbackUrl, setCallbackUrl] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const closed = useRef(false);
   const handledCallbackRef = useRef(false);
@@ -1101,6 +1249,7 @@ function McpGatewayServerSheet(props: {
     if (attempt.current !== null) mobileReturn.cancel(attempt.current);
     attempt.current = null;
   };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mounted lifetime of McpGatewayServerSheet across async callbacks
   useEffect(() => {
     closed.current = false;
     return () => {
@@ -1133,6 +1282,7 @@ function McpGatewayServerSheet(props: {
     server.signIn === "signed-out" &&
     server.unavailable === undefined;
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels native GxBrowser return listener once sign-in completes
   useEffect(() => {
     if (activeLogin && server.signIn === "signed-in") {
       mobileReturn.cancel(activeLogin.id);
@@ -1166,7 +1316,7 @@ function McpGatewayServerSheet(props: {
         setError(commandErrorText(result, m));
         return;
       }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      triggerHapticSafe("success");
       props.onChanged();
       close();
     };
@@ -1187,6 +1337,7 @@ function McpGatewayServerSheet(props: {
   });
 
   // Wait until the app resumes so the environment connection can handle the existing completion RPC.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for AppState active resume to finalize pending OAuth callback
   useEffect(() => {
     if (!returned || busy || !canSignIn) return;
     let sent = false;
@@ -1333,7 +1484,10 @@ function McpGatewayServerSheet(props: {
           return;
         }
       }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      triggerHapticSafe("success");
+      if (remove && config && canUndoRemovedMcpServer(config)) {
+        props.onRemoved?.({ name: server.name, config });
+      }
       props.onChanged();
       close();
     };
@@ -1360,13 +1514,16 @@ function McpGatewayServerSheet(props: {
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="gap-1 rounded-2xl bg-grouped-card px-4 py-3">
-          <Text className="text-xs font-t3-medium text-foreground-muted">
-            {gt`Address or command`}
-          </Text>
-          <Text selectable className="font-mono text-xs text-foreground">
-            {server.summary}
-          </Text>
+        <View className="flex-row items-center justify-between gap-2 rounded-2xl bg-grouped-card px-4 py-3">
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-xs font-t3-medium text-foreground-muted">
+              {gt`Address or command`}
+            </Text>
+            <Text selectable className="font-mono text-xs text-foreground">
+              {server.summary}
+            </Text>
+          </View>
+          <CopyTextButton accessibilityLabel={gt`Copy`} text={server.summary} />
         </View>
 
         {config && props.canEdit ? (
@@ -1405,6 +1562,8 @@ function McpGatewayServerSheet(props: {
             <Button
               label={gt`Check status on the server`}
               tone="secondary"
+              loading={props.refreshing}
+              disabled={props.refreshing}
               onPress={props.onRefresh}
               fullWidth
             />
@@ -1419,6 +1578,7 @@ function McpGatewayServerSheet(props: {
               label={gt`Enable MCP Gateway`}
               icon="bolt.circle"
               tone="primary"
+              loading={props.saving}
               disabled={busy || !props.canToggleGateway}
               onPress={() => void props.onEnableGateway()}
               fullWidth
@@ -1539,30 +1699,19 @@ function McpGatewayServerSheet(props: {
 
         {props.canEdit && config ? (
           <View className="gap-2 pt-2">
-            {confirmRemove ? (
-              <View className="gap-2 rounded-2xl border border-danger-border bg-danger/10 p-3">
-                <Text className="text-sm text-foreground">
-                  {gt`Remove ${{ server: server.name }} from T3 Code?`}
-                </Text>
-                <Button
-                  label={gt`Confirm remove`}
-                  icon="trash"
-                  tone="danger"
-                  loading={busy}
-                  onPress={() => void handleRemove()}
-                  fullWidth
-                />
-              </View>
-            ) : (
-              <Button
-                label={gt`Remove server`}
-                icon="trash"
-                tone="danger"
-                disabled={busy}
-                onPress={() => setConfirmRemove(true)}
-                fullWidth
-              />
-            )}
+            <HoldToConfirmButton
+              label={gt`กดค้างเพื่อลบเซิร์ฟเวอร์`}
+              holdingLabel={gt`กำลังยืนยันการลบ…`}
+              shortPressHint={gt`กดค้างจนแถบเต็มเพื่อลบ หรือใช้ปุ่มยืนยันด้านล่าง`}
+              accessibleFallbackLabel={gt`ยืนยันการลบผ่านหน้าต่าง`}
+              confirmDialogTitle={gt`Remove server`}
+              confirmDialogMessage={gt`Remove ${{ server: server.name }} from T3 Code?`}
+              confirmActionLabel={gt`Confirm remove`}
+              cancelActionLabel={gt`Cancel`}
+              disabled={busy}
+              loading={busy}
+              onConfirm={handleRemove}
+            />
           </View>
         ) : null}
 
@@ -1593,8 +1742,29 @@ function McpServerEditorSheet(props: {
   const [argsText, setArgsText] = useState(props.initial.argsText);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [touched, setTouched] = useState({
+    name: false,
+    url: false,
+    command: false,
+    argsText: false,
+  });
 
   const values = { name, transportType, url, command, argsText, enabled: props.initial.enabled };
+  const nameError =
+    touched.name || submitted
+      ? validateMcpServerNameField(name, props.existingNames, props.editingName)
+      : null;
+  const urlError =
+    transportType === "http" && (touched.url || submitted) ? validateMcpServerUrlField(url) : null;
+  const commandError =
+    transportType === "stdio" && (touched.command || submitted)
+      ? validateMcpServerCommandField(command)
+      : null;
+  const argsError =
+    transportType === "stdio" && (touched.argsText || submitted)
+      ? validateMcpServerArgsField(argsText)
+      : null;
   const preview = props.original
     ? validateManualMcpServerDraft(values, props.existingNames, props.editingName)
     : null;
@@ -1602,13 +1772,16 @@ function McpServerEditorSheet(props: {
   const submitting = useRef(false);
   const submit = async () => {
     if (saving || submitting.current || props.blockedReason) return;
+    setSubmitted(true);
     const validated = validateManualMcpServerDraft(values, props.existingNames, props.editingName);
     if (!validated.ok) {
+      triggerHapticSafe("error");
       setError(validated.error);
       return;
     }
     const issue = props.original ? mcpEditIssue(props.original, validated.config) : null;
     if (issue) {
+      triggerHapticSafe("error");
       setError(issue);
       return;
     }
@@ -1617,11 +1790,14 @@ function McpServerEditorSheet(props: {
     setSaving(true);
     try {
       const saved = await props.onSave(validated.name, validated.config);
-      if (!saved)
+      if (!saved) {
+        triggerHapticSafe("error");
         setError(
           gt`Changes have not been saved. Check your permissions and connection, then try again.`,
         );
+      }
     } catch {
+      triggerHapticSafe("error");
       setError(gt`Could not save. Refresh and try again.`);
     }
     submitting.current = false;
@@ -1647,13 +1823,26 @@ function McpServerEditorSheet(props: {
           <TextInput
             accessibilityLabel={gt`MCP server name`}
             value={name}
-            onChangeText={setName}
+            onChangeText={(value) => {
+              setName(value);
+              setTouched((prev) => (prev.name ? prev : { ...prev, name: true }));
+              setError(null);
+            }}
+            onBlur={() => setTouched((prev) => (prev.name ? prev : { ...prev, name: true }))}
             placeholder="notion"
             autoCapitalize="none"
             autoCorrect={false}
             editable={!saving}
-            className="rounded-xl border border-input-border bg-input px-3.5 py-3 font-mono text-sm text-foreground"
+            className={cn(
+              "rounded-xl border bg-input px-3.5 py-3 font-mono text-sm text-foreground",
+              nameError ? "border-danger-border" : "border-input-border",
+            )}
           />
+          {nameError ? (
+            <Text accessibilityLiveRegion="polite" className="text-xs text-danger-foreground">
+              {nameError}
+            </Text>
+          ) : null}
         </View>
 
         <SegmentedControl
@@ -1662,7 +1851,10 @@ function McpServerEditorSheet(props: {
             { value: "stdio" as const, label: gt`Command (Local)` },
           ]}
           selected={transportType}
-          onSelect={setTransportType}
+          onSelect={(next) => {
+            setTransportType(next);
+            setError(null);
+          }}
         />
 
         {transportType === "http" ? (
@@ -1673,8 +1865,10 @@ function McpServerEditorSheet(props: {
               value={url}
               onChangeText={(value) => {
                 setUrl(value);
+                setTouched((prev) => (prev.url ? prev : { ...prev, url: true }));
                 setError(null);
               }}
+              onBlur={() => setTouched((prev) => (prev.url ? prev : { ...prev, url: true }))}
               multiline
               autoComplete="off"
               spellCheck={false}
@@ -1683,8 +1877,16 @@ function McpServerEditorSheet(props: {
               autoCorrect={false}
               keyboardType="url"
               editable={!saving}
-              className="rounded-xl border border-input-border bg-input px-3.5 py-3 font-mono text-sm text-foreground"
+              className={cn(
+                "rounded-xl border bg-input px-3.5 py-3 font-mono text-sm text-foreground",
+                urlError ? "border-danger-border" : "border-input-border",
+              )}
             />
+            {urlError ? (
+              <Text accessibilityLiveRegion="polite" className="text-xs text-danger-foreground">
+                {urlError}
+              </Text>
+            ) : null}
           </View>
         ) : (
           <View className="gap-3">
@@ -1692,25 +1894,55 @@ function McpServerEditorSheet(props: {
               <Text className="text-xs font-t3-medium text-foreground-muted">{gt`Command`}</Text>
               <TextInput
                 value={command}
-                onChangeText={setCommand}
+                onChangeText={(value) => {
+                  setCommand(value);
+                  setTouched((prev) => (prev.command ? prev : { ...prev, command: true }));
+                  setError(null);
+                }}
+                onBlur={() =>
+                  setTouched((prev) => (prev.command ? prev : { ...prev, command: true }))
+                }
                 placeholder="npx"
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!saving}
-                className="rounded-xl border border-input-border bg-input px-3.5 py-3 font-mono text-sm text-foreground"
+                className={cn(
+                  "rounded-xl border bg-input px-3.5 py-3 font-mono text-sm text-foreground",
+                  commandError ? "border-danger-border" : "border-input-border",
+                )}
               />
+              {commandError ? (
+                <Text accessibilityLiveRegion="polite" className="text-xs text-danger-foreground">
+                  {commandError}
+                </Text>
+              ) : null}
             </View>
             <View className="gap-1.5">
               <Text className="text-xs font-t3-medium text-foreground-muted">{gt`Arguments`}</Text>
               <TextInput
                 value={argsText}
-                onChangeText={setArgsText}
+                onChangeText={(value) => {
+                  setArgsText(value);
+                  setTouched((prev) => (prev.argsText ? prev : { ...prev, argsText: true }));
+                  setError(null);
+                }}
+                onBlur={() =>
+                  setTouched((prev) => (prev.argsText ? prev : { ...prev, argsText: true }))
+                }
                 placeholder="-y @modelcontextprotocol/server-gdrive"
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!saving}
-                className="rounded-xl border border-input-border bg-input px-3.5 py-3 font-mono text-sm text-foreground"
+                className={cn(
+                  "rounded-xl border bg-input px-3.5 py-3 font-mono text-sm text-foreground",
+                  argsError ? "border-danger-border" : "border-input-border",
+                )}
               />
+              {argsError ? (
+                <Text accessibilityLiveRegion="polite" className="text-xs text-danger-foreground">
+                  {argsError}
+                </Text>
+              ) : null}
             </View>
           </View>
         )}
@@ -1800,6 +2032,8 @@ function McpServerEditorSheet(props: {
               setTransportType(d.transportType);
               setCommand(d.command);
               setArgsText(d.argsText);
+              setSubmitted(false);
+              setTouched({ name: false, url: false, command: false, argsText: false });
               setError(null);
             }}
           />

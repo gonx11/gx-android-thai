@@ -8,7 +8,10 @@ import {
 } from "@t3tools/contracts";
 
 import {
-  configuredGatewayRows, isCapCutMcp, serverDraft, CAPCUT_PLUGIN_URL,
+  configuredGatewayRows,
+  isCapCutMcp,
+  serverDraft,
+  CAPCUT_PLUGIN_URL,
   classifyMcpServerGroup,
   filterAgentMcpServers,
   findSavedNameForAgentServer,
@@ -21,6 +24,13 @@ import {
   planBulkAntigravityImport,
   sortAgentMcpServers,
   validateManualMcpServerDraft,
+  validateMcpServerNameField,
+  validateMcpServerUrlField,
+  validateMcpServerCommandField,
+  validateMcpServerArgsField,
+  applyOptimisticServerToggle,
+  clearOptimisticServerToggle,
+  canUndoRemovedMcpServer,
 } from "./mcp-settings.logic";
 
 const antigravitySource = {
@@ -288,31 +298,145 @@ describe("MCP edit round trip", () => {
 });
 
 describe("editing an imported MCP connection", () => {
-  const cap: McpServerConfig = {enabled:true,transport:{type:"http",url:CAPCUT_PLUGIN_URL,headers:[]}};
-  const draft = serverDraft("capcut",cap);
-  const names = new Set(["capcut","notion"]);
-  it("allows correcting the destination, then discards the previous address and sign-in badge",()=>{
-    const next = validateManualMcpServerDraft({...draft,url:"https://example.org/mcp"},names,"capcut");
+  const cap: McpServerConfig = {
+    enabled: true,
+    transport: { type: "http", url: CAPCUT_PLUGIN_URL, headers: [] },
+  };
+  const draft = serverDraft("capcut", cap);
+  const names = new Set(["capcut", "notion"]);
+  it("allows correcting the destination, then discards the previous address and sign-in badge", () => {
+    const next = validateManualMcpServerDraft(
+      { ...draft, url: "https://example.org/mcp" },
+      names,
+      "capcut",
+    );
     if (!next.ok) throw Error(next.error);
-    const cfg = preserveMcpSettings(cap,next.config,"capcut","capcut");
-    const live: McpGatewayServer = {name: next.name,summary:CAPCUT_PLUGIN_URL,signIn:"signed-in"};
-    expect(configuredGatewayRows({capcut:cap},[live])[0]).toBe(live);
-    expect(configuredGatewayRows({capcut:cfg},[live])[0]).toMatchObject({summary:"https://example.org/mcp",signIn:"signed-out"});
-    expect(configuredGatewayRows({renamed:cfg},[live]).map(r=>r.name)).toEqual(["renamed"]);
-    expect(configuredGatewayRows({capcut:{...cap,enabled:false}},[live])[0]?.unavailable).toBe("turned-off");
+    const cfg = preserveMcpSettings(cap, next.config, "capcut", "capcut");
+    const live: McpGatewayServer = {
+      name: next.name,
+      summary: CAPCUT_PLUGIN_URL,
+      signIn: "signed-in",
+    };
+    expect(configuredGatewayRows({ capcut: cap }, [live])[0]).toBe(live);
+    expect(configuredGatewayRows({ capcut: cfg }, [live])[0]).toMatchObject({
+      summary: "https://example.org/mcp",
+      signIn: "signed-out",
+    });
+    expect(configuredGatewayRows({ renamed: cfg }, [live]).map((r) => r.name)).toEqual(["renamed"]);
+    expect(
+      configuredGatewayRows({ capcut: { ...cap, enabled: false } }, [live])[0]?.unavailable,
+    ).toBe("turned-off");
   });
-  it("does not overwrite an existing plugin during a rename",()=>{
-    expect(validateManualMcpServerDraft({...draft,name:"notion"},names,"capcut").ok).toBe(false);
+  it("does not overwrite an existing plugin during a rename", () => {
+    expect(validateManualMcpServerDraft({ ...draft, name: "notion" }, names, "capcut").ok).toBe(
+      false,
+    );
   });
-  it("recognizes the CapCut service by destination even after renaming",()=>{
+  it("recognizes the CapCut service by destination even after renaming", () => {
     expect(isCapCutMcp(draft.url)).toBe(true);
     expect(isCapCutMcp("https://www.capcut.com.example.org/api/external_mcp")).toBe(false);
-    expect(isCapCutMcp(CAPCUT_PLUGIN_URL+"/oauth/authorize")).toBe(false);
+    expect(isCapCutMcp(CAPCUT_PLUGIN_URL + "/oauth/authorize")).toBe(false);
   });
-  it("rejects sign-in and return links instead of saving them as MCP servers",()=>{
-    for(const url of [CAPCUT_PLUGIN_URL+"/oauth/authorize","http://127.0.0.1:39876/callback","https://example.org/?code=test&state=test"]) {
-      expect(validateManualMcpServerDraft({...draft,url},names,"capcut").ok).toBe(false);
+  it("rejects sign-in and return links instead of saving them as MCP servers", () => {
+    for (const url of [
+      CAPCUT_PLUGIN_URL + "/oauth/authorize",
+      "http://127.0.0.1:39876/callback",
+      "https://example.org/?code=test&state=test",
+    ]) {
+      expect(validateManualMcpServerDraft({ ...draft, url }, names, "capcut").ok).toBe(false);
     }
-    expect(validateManualMcpServerDraft({...draft,url:CAPCUT_PLUGIN_URL},names,"capcut").ok).toBe(true);
+    expect(
+      validateManualMcpServerDraft({ ...draft, url: CAPCUT_PLUGIN_URL }, names, "capcut").ok,
+    ).toBe(true);
+  });
+});
+
+describe("inline validation, optimistic toggle, and undo eligibility", () => {
+  const existing = new Set(["notion", "figma"]);
+
+  it("validates individual MCP editor fields cleanly", () => {
+    expect(validateMcpServerNameField("", existing)).not.toBeNull();
+    expect(validateMcpServerNameField("Bad Name", existing)).not.toBeNull();
+    expect(validateMcpServerNameField("t3-code", existing)).not.toBeNull();
+    expect(validateMcpServerNameField("notion", existing)).not.toBeNull();
+    expect(validateMcpServerNameField("notion", existing, "notion")).toBeNull();
+    expect(validateMcpServerNameField("canva", existing)).toBeNull();
+
+    expect(validateMcpServerUrlField("ftp://example.com")).not.toBeNull();
+    expect(validateMcpServerUrlField("https://example.com/oauth/callback")).not.toBeNull();
+    expect(validateMcpServerUrlField("https://mcp.canva.com/mcp")).toBeNull();
+
+    expect(validateMcpServerCommandField("   ")).not.toBeNull();
+    expect(validateMcpServerCommandField("npx")).toBeNull();
+
+    expect(validateMcpServerArgsField('-y "unterminated')).not.toBeNull();
+    expect(validateMcpServerArgsField('-y "@scope/pkg"')).toBeNull();
+  });
+
+  it("applies and clears optimistic toggle state without mutating prior objects", () => {
+    const base = { notion: true };
+    const applied = applyOptimisticServerToggle(base, "figma", false);
+    expect(base).toEqual({ notion: true });
+    expect(applied).toEqual({ notion: true, figma: false });
+
+    const cleared = clearOptimisticServerToggle(applied, "figma");
+    expect(cleared).toEqual({ notion: true });
+    expect(clearOptimisticServerToggle(cleared, "missing")).toBe(cleared);
+  });
+
+  it("allows undo only when no redacted secrets would be lost", () => {
+    expect(canUndoRemovedMcpServer(undefined)).toBe(false);
+    expect(
+      canUndoRemovedMcpServer({
+        enabled: true,
+        transport: { type: "http", url: "https://mcp.notion.com/mcp", headers: [] },
+      }),
+    ).toBe(true);
+    expect(
+      canUndoRemovedMcpServer({
+        enabled: true,
+        transport: {
+          type: "http",
+          url: "https://mcp.notion.com/mcp",
+          headers: [{ name: "Authorization", value: "", sensitive: true, valueRedacted: true }],
+        },
+      }),
+    ).toBe(false);
+    expect(
+      canUndoRemovedMcpServer({
+        enabled: true,
+        transport: {
+          type: "http",
+          url: "https://mcp.notion.com/mcp",
+          headers: [],
+          oauth: {
+            clientId: "demo",
+            clientSecret: { value: "", sensitive: true, valueRedacted: true },
+          },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      canUndoRemovedMcpServer({
+        enabled: true,
+        transport: {
+          type: "stdio",
+          command: "npx",
+          args: ["-y", "demo"],
+          env: [{ name: "PORT", value: "3000", sensitive: false }],
+        },
+      }),
+    ).toBe(true);
+    expect(
+      canUndoRemovedMcpServer({
+        enabled: true,
+        transport: {
+          type: "stdio",
+          command: "npx",
+          args: ["-y", "demo"],
+          env: [{ name: "API_KEY", value: "", sensitive: true, valueRedacted: true }],
+        },
+      }),
+    ).toBe(false);
   });
 });
